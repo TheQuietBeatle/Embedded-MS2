@@ -43,7 +43,7 @@ static const char PAGE[] =
 "<div class=\"card hide\" id=\"s_LOCKED\">\n"
 "<div class=\"big\">&#128274; Locked</div>\n"
 "<div class=\"riddle\" id=\"riddle\"></div>\n"
-"<div class=\"meta\">Say the answer into the arm's microphone. The laptop AI is listening.</div>\n"
+"<div class=\"meta\">Say the answer into the arm's microphone. The laptop AI is listening, and only the registered voice can unlock.</div>\n"
 "<div class=\"bar\"><div class=\"fill\" id=\"lmic\"></div></div>\n"
 "<div class=\"row\"><span class=\"lbl\" id=\"lrec\"></span><span class=\"meta\" id=\"latt\"></span></div>\n"
 "</div>\n"

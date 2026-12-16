@@ -92,6 +92,7 @@ static void handle(const game_ev_t *e) {
         case VOICE_WRONG:     say("Wrong answer. Try again."); break;
         case VOICE_UNCLEAR:   say("Didn't catch that clearly. Please say it again."); break;
         case VOICE_NO_SPEECH: say("No speech heard. Speak closer to the microphone."); break;
+        case VOICE_STRANGER:  say("Voice not recognised. Only the registered calibrator can unlock."); break;
         }
         break;
     case EV_START:

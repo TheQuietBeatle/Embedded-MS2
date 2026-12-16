@@ -4,7 +4,8 @@
 //   HOLD --5 s in the zone--> SUCCESS (green, motor CW, reward)  --Play again--> LOCKED
 //   HOLD --FSR leaves zone--> FAIL (red/yellow flash, motor CCW 5 s, gripper opens,
 //                                   "TRY AGAIN") --cue finished--> LOCKED
-//   voice WRONG / UNCLEAR / NO_SPEECH -> stay LOCKED, message on the page
+//   voice WRONG / UNCLEAR / NO_SPEECH / STRANGER (right word, not the owner's voice)
+//                                     -> stay LOCKED, message on the page
 //   Reset (any state) -> LOCKED
 //
 // All inputs arrive as events in one queue (from the web task) or are read from the
@@ -38,7 +39,7 @@
 
 typedef enum { ST_LOCKED, ST_WELCOME, ST_ADJUST, ST_HOLD, ST_SUCCESS, ST_FAIL } game_state_t;
 
-typedef enum { VOICE_CORRECT, VOICE_WRONG, VOICE_UNCLEAR, VOICE_NO_SPEECH } voice_result_t;
+typedef enum { VOICE_CORRECT, VOICE_WRONG, VOICE_UNCLEAR, VOICE_NO_SPEECH, VOICE_STRANGER } voice_result_t;
 
 typedef enum {
     EV_VOICE,          // a = voice_result_t (from the laptop AI)

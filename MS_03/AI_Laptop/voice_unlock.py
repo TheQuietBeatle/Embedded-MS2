@@ -11,16 +11,28 @@ This script:
   5. decides CORRECT / WRONG / UNCLEAR / NO_SPEECH and (optionally) reports it to the
      Pico, which moves the state machine LOCKED -> WELCOME on CORRECT.
 
+Speaker check (only the registered voice can unlock):
+  A second pre-trained Vosk model (vosk-model-spk-0.4) turns each recording into a
+  128-number "voiceprint" (x-vector). --enroll records the owner a few times and saves
+  the average voiceprint to voiceprint.json. Afterwards a CORRECT word only unlocks if
+  the voice is close enough to that voiceprint (cosine similarity >= threshold);
+  otherwise the result is STRANGER ("voice not recognised").
+
 Edge cases handled (MS3 asks for this):
   - silence / nobody spoke          -> NO_SPEECH  (energy check before recognition)
   - mumbling / low model confidence  -> UNCLEAR   (ask the player to repeat)
   - a different word                 -> WRONG
+  - right word, someone else's voice -> STRANGER
+  - right word, too short to identify the speaker -> UNCLEAR
   - Pico not reachable / recording never finishes -> retried, then a clear error
 
 Setup (once):
   pip install -r requirements.txt
   Download "vosk-model-small-en-us-0.15" from https://alphacephei.com/vosk/models
   and unzip it next to this script (folder name: vosk-model-small-en-us-0.15).
+  Download "vosk-model-spk-0.4" from the same page and unzip it next to this script.
+  Record the owner's voiceprint (5 times, same mic as the game):
+    python voice_unlock.py --enroll 5
 
 Run (laptop connected to the Pico's "NeuralCalibrator" Wi-Fi):
   python voice_unlock.py                      # one attempt, Pico mic, answer "echo"
@@ -28,9 +40,12 @@ Run (laptop connected to the Pico's "NeuralCalibrator" Wi-Fi):
   python voice_unlock.py --source laptop      # test with the laptop mic instead
   python voice_unlock.py --wav test.wav       # test on a saved recording
   python voice_unlock.py --report             # also send the result to the Pico
+  python voice_unlock.py --watch              # MS3 demo: listen whenever the Pico is LOCKED
+  python voice_unlock.py --no-speaker         # accept any voice (skip the speaker check)
 """
 
 import argparse                         # command-line options
+import os                               # file paths
 import io                               # in-memory files for WAV data
 import json                             # grammar for Vosk and its results
 import sys                              # exit code
@@ -50,7 +65,11 @@ READY_TIMEOUT = 8.0          # max wait for the Pico to finish recording
 SILENCE_RMS = 300            # 16-bit RMS below this = nobody spoke
 MIN_CONFIDENCE = 0.60        # Vosk word confidence needed to accept the answer
 
+DEFAULT_SPK_THRESHOLD = 0.55  # used if enrolment could not suggest one (tune with --verbose)
+MIN_SPK_FRAMES = 40          # x-vector needs ~0.4 s of speech to mean anything
+
 CORRECT, WRONG, UNCLEAR, NO_SPEECH = "correct", "wrong", "unclear", "no_speech"  # the four possible results
+STRANGER = "stranger"        # right word, wrong voice
 
 
 # ---------------------------------------------------------------- Pico communication
@@ -124,16 +143,42 @@ def load_wav(wav_bytes):                # wav_bytes = a whole WAV file
         return np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)  # bytes -> int16 array
 
 
+def find_dir(path):                     # look in the current folder, then next to this script
+    here = os.path.dirname(os.path.abspath(__file__))
+    for cand in (path, os.path.join(here, path)):
+        if os.path.isdir(cand):
+            return cand
+    return path
+
+
+def load_spk_model(path):               # speaker (voiceprint) model
+    from vosk import SpkModel
+    path = find_dir(path)
+    try:
+        return SpkModel(path)
+    except Exception as e:
+        sys.exit(f"Could not load the speaker model from '{path}': {e}\n"
+                 "Download vosk-model-spk-0.4 and unzip it next to this script, or run with --no-speaker.")
+
+
+def cosine(a, b):                       # similarity of two voiceprints, -1..1 (1 = identical)
+    a, b = np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+    return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-12))
+
+
+def load_voiceprint(path):              # returns (vector, threshold) or None
+    if not os.path.isfile(path):
+        return None
+    with open(path) as f:
+        vp = json.load(f)
+    return np.asarray(vp["vector"]), float(vp.get("threshold", DEFAULT_SPK_THRESHOLD))
+
+
 def load_model(path):                   # path = folder of the Vosk model
     from vosk import Model, SetLogLevel                 # imported only when recognition is needed
 
     SetLogLevel(-1)  # hide Kaldi's start-up log
-    import os                           # look in the current folder, then next to this script
-    here = os.path.dirname(os.path.abspath(__file__))
-    for cand in (path, os.path.join(here, path)):
-        if os.path.isdir(cand):
-            path = cand
-            break
+    path = find_dir(path)
     try:                                # the folder may be missing
         return Model(path)              # load the model
     except Exception as e:              # any loading problem
@@ -141,8 +186,8 @@ def load_model(path):                   # path = folder of the Vosk model
                  "Download vosk-model-small-en-us-0.15 and unzip it next to this script.")  # ...saying how to fix it
 
 
-def recognise(model, samples, answer):  # answer = the word we hope to hear
-    """Return (heard_text, confidence_of_answer_word or 0)."""
+def recognise(model, samples, answer, spk_model=None):  # answer = the word we hope to hear
+    """Return (heard_text, confidence_of_answer_word or 0, voiceprint or None)."""
     from vosk import KaldiRecognizer    # the recogniser class
 
     # Grammar mode: the recogniser may only output the answer word or [unk].
@@ -150,6 +195,8 @@ def recognise(model, samples, answer):  # answer = the word we hope to hear
     # especially with accents and a cheap mic.
     rec = KaldiRecognizer(model, SAMPLE_RATE, json.dumps([answer, "[unk]"]))  # only two possible outputs
     rec.SetWords(True)                  # also report a confidence per word
+    if spk_model is not None:           # also compute the speaker's voiceprint
+        rec.SetSpkModel(spk_model)
     rec.AcceptWaveform(samples.tobytes())               # feed it all the audio
     out = json.loads(rec.FinalResult())                 # get the final result as a dict
 
@@ -157,10 +204,11 @@ def recognise(model, samples, answer):  # answer = the word we hope to hear
     for w in out.get("result", []):     # every word it heard
         if w.get("word") == answer:     # is it the answer?
             best = max(best, float(w.get("conf", 0.0)))                 # keep the highest confidence
-    return out.get("text", ""), best    # text heard, and confidence
+    xvec = out.get("spk") if out.get("spk_frames", 0) >= MIN_SPK_FRAMES else None   # too little speech = no voiceprint
+    return out.get("text", ""), best, xvec   # text heard, confidence, voiceprint
 
 
-def decide(model, wav_bytes, answer, verbose=False):    # returns (result, text heard, confidence)
+def decide(model, wav_bytes, answer, verbose=False, spk_model=None, voiceprint=None):  # returns (result, text heard, confidence)
     samples = load_wav(wav_bytes)       # WAV -> samples
     # Remove any DC offset left in the recording, then measure loudness.
     centred = samples.astype(np.float64) - samples.mean()               # centre the samples on 0
@@ -170,12 +218,22 @@ def decide(model, wav_bytes, answer, verbose=False):    # returns (result, text 
     if rms < SILENCE_RMS:               # too quiet
         return NO_SPEECH, "", 0.0       # nobody spoke
 
-    text, conf = recognise(model, samples, answer)      # run the speech recognition
+    text, conf, xvec = recognise(model, samples, answer, spk_model)     # run the speech recognition
     if verbose:                         # debug output wanted?
         print(f"  heard = '{text}', confidence for '{answer}' = {conf:.2f}")  # show what was heard
 
-    if conf >= MIN_CONFIDENCE:          # sure enough
-        return CORRECT, text, conf      # right answer
+    if conf >= MIN_CONFIDENCE:          # sure enough it is the right word
+        if voiceprint is None:          # speaker check off
+            return CORRECT, text, conf
+        if xvec is None:                # too short to tell who spoke
+            if verbose:
+                print("  too little speech for a voiceprint")
+            return UNCLEAR, text, conf
+        ref, threshold = voiceprint
+        sim = cosine(xvec, ref)
+        if verbose:
+            print(f"  voice similarity = {sim:.2f} (needs {threshold:.2f})")
+        return (CORRECT if sim >= threshold else STRANGER), text, conf
     if conf > 0:                     # model thinks it might be the answer, but isn't sure
         return UNCLEAR, text, conf      # ask the player to repeat
     return WRONG, text, conf         # loud enough, but only other words ([unk]) were heard
@@ -186,7 +244,48 @@ MESSAGES = {                            # text shown for each result
     WRONG:     "Wrong answer. Try again.",              # a different word
     UNCLEAR:   "Didn't catch that clearly. Please say it again.",       # maybe the right word, not sure
     NO_SPEECH: "No speech heard. Speak closer to the microphone.",      # too quiet
+    STRANGER:  "Voice not recognised. Only the registered calibrator can unlock.",  # someone else
 }                                       # end of messages
+
+
+# ---------------------------------------------------------------- enrolment
+def get_recording(args):                # one recording from the chosen source
+    if args.wav:
+        with open(args.wav, "rb") as f:
+            return f.read()
+    return record_on_laptop() if args.source == "laptop" else record_on_pico(args.pico)
+
+
+def enroll(args, model, spk_model, answer):
+    """Record the owner N times, average the voiceprints, save them with a threshold."""
+    print(f"Enrolment: say '{answer}' (or 'my answer is {answer}') {args.enroll} times, "
+          "at the distance you will use in the game.")
+    vecs = []
+    while len(vecs) < args.enroll:
+        input(f"[{len(vecs) + 1}/{args.enroll}] press Enter, then speak... ")
+        try:
+            samples = load_wav(get_recording(args))
+        except (ConnectionError, TimeoutError, RuntimeError, ValueError) as e:
+            print(f"  error: {e} - again")
+            continue
+        text, conf, xvec = recognise(model, samples, answer, spk_model)
+        if xvec is None:
+            print(f"  heard '{text}' but too little speech for a voiceprint - speak a bit longer, again")
+            continue
+        vecs.append(np.asarray(xvec))
+        print(f"  ok (heard '{text}')")
+
+    mean = np.mean(vecs, axis=0)
+    # How close is each recording to the average of the OTHER ones? That is how close
+    # the owner will score in the game; set the threshold a margin below the worst one.
+    loo = [cosine(v, np.mean([w for j, w in enumerate(vecs) if j != i], axis=0)) for i, v in enumerate(vecs)]
+    threshold = max(0.35, min(loo) - 0.10)
+    with open(args.voiceprint, "w") as f:
+        json.dump({"answer": answer, "samples": len(vecs), "threshold": round(threshold, 3),
+                   "owner_scores": [round(s, 3) for s in loo], "vector": mean.tolist()}, f)
+    print(f"Saved {args.voiceprint}. Owner scores {min(loo):.2f}..{max(loo):.2f}, threshold {threshold:.2f}.")
+    print("Test it: run with --verbose, then let someone else say the word - they should get STRANGER.")
+    return 0
 
 
 # ---------------------------------------------------------------- main
@@ -199,6 +298,10 @@ def main():                             # returns the exit code: 0 correct, 1 no
     ap.add_argument("--wav", help="recognise this WAV file instead of recording")  # skip recording
     ap.add_argument("--loop", action="store_true", help="keep trying until correct")  # repeat until solved
     ap.add_argument("--report", action="store_true", help="send the result to the Pico")  # tell the Pico
+    ap.add_argument("--spk-model", default="vosk-model-spk-0.4", help="Vosk speaker model folder")
+    ap.add_argument("--voiceprint", default="voiceprint.json", help="saved owner voiceprint")
+    ap.add_argument("--enroll", type=int, metavar="N", help="record the owner's voice N times and save the voiceprint")
+    ap.add_argument("--no-speaker", action="store_true", help="accept any voice")
     ap.add_argument("--watch", action="store_true",
                     help="MS3 demo mode: run forever, listen only while the Pico is LOCKED, report every result")
     ap.add_argument("-v", "--verbose", action="store_true")             # debug output
@@ -209,6 +312,18 @@ def main():                             # returns the exit code: 0 correct, 1 no
 
     model = load_model(args.model)      # load once, use for every attempt
     print(f"Riddle answer: '{answer}'. Model loaded.")  # ready
+
+    spk_model, voiceprint = None, None
+    if not args.no_speaker:
+        spk_model = load_spk_model(args.spk_model)
+        if args.enroll:
+            return enroll(args, model, spk_model, answer)
+        voiceprint = load_voiceprint(args.voiceprint)
+        if voiceprint is None:
+            sys.exit(f"No voiceprint '{args.voiceprint}' yet. Record the owner first:\n"
+                     "  python voice_unlock.py --enroll 5\n"
+                     "(or run with --no-speaker to accept any voice)")
+        print(f"Speaker check ON (threshold {voiceprint[1]:.2f}).")
 
     while True:                         # one pass = one attempt
         if args.watch:                  # only listen while the game is LOCKED
@@ -230,7 +345,7 @@ def main():                             # returns the exit code: 0 correct, 1 no
             else:                       # normal mode
                 wav_bytes = record_on_pico(args.pico)   # record from the arm's mic
 
-            result, text, conf = decide(model, wav_bytes, answer, args.verbose)  # recognise and judge it
+            result, text, conf = decide(model, wav_bytes, answer, args.verbose, spk_model, voiceprint)  # recognise and judge it
         except (ConnectionError, TimeoutError, RuntimeError, ValueError) as e:  # known problems
             print(f"Error: {e}")        # show what went wrong
             if not args.loop or args.wav:               # single attempt: give up
