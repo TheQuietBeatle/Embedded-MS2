@@ -128,9 +128,9 @@ def load_model(path):                   # path = folder of the Vosk model
     from vosk import Model, SetLogLevel                 # imported only when recognition is needed
 
     SetLogLevel(-1)  # hide Kaldi's start-up log
-    import os                           # look next to the script, then in MS_02's copy
+    import os                           # look in the current folder, then next to this script
     here = os.path.dirname(os.path.abspath(__file__))
-    for cand in (path, os.path.join(here, path), os.path.join(here, "..", "..", "MS_02", "AI_Laptop", path)):
+    for cand in (path, os.path.join(here, path)):
         if os.path.isdir(cand):
             path = cand
             break
