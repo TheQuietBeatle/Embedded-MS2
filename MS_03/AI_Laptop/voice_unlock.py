@@ -66,7 +66,7 @@ SILENCE_RMS = 300            # 16-bit RMS below this = nobody spoke
 MIN_CONFIDENCE = 0.60        # Vosk word confidence needed to accept the answer
 
 DEFAULT_SPK_THRESHOLD = 0.55  # used if enrolment could not suggest one (tune with --verbose)
-MIN_SPK_FRAMES = 40          # x-vector needs ~0.4 s of speech to mean anything
+MIN_SPK_FRAMES = 20          # voiceprint needs ~0.2 s of speech to mean anything
 
 CORRECT, WRONG, UNCLEAR, NO_SPEECH = "correct", "wrong", "unclear", "no_speech"  # the four possible results
 STRANGER = "stranger"        # right word, wrong voice
@@ -197,15 +197,29 @@ def recognise(model, samples, answer, spk_model=None):  # answer = the word we h
     rec.SetWords(True)                  # also report a confidence per word
     if spk_model is not None:           # also compute the speaker's voiceprint
         rec.SetSpkModel(spk_model)
-    rec.AcceptWaveform(samples.tobytes())               # feed it all the audio
-    out = json.loads(rec.FinalResult())                 # get the final result as a dict
+    # Feed the audio in 0.25 s chunks. Vosk splits it into utterances at pauses and
+    # gives each one its own result (and voiceprint), so collect them all.
+    data = samples.tobytes()
+    outs = []
+    for i in range(0, len(data), 8000):
+        if rec.AcceptWaveform(data[i:i + 8000]):
+            outs.append(json.loads(rec.Result()))
+    outs.append(json.loads(rec.FinalResult()))
 
     best = 0.0                          # best confidence so far
-    for w in out.get("result", []):     # every word it heard
-        if w.get("word") == answer:     # is it the answer?
-            best = max(best, float(w.get("conf", 0.0)))                 # keep the highest confidence
-    xvec = out.get("spk") if out.get("spk_frames", 0) >= MIN_SPK_FRAMES else None   # too little speech = no voiceprint
-    return out.get("text", ""), best, xvec   # text heard, confidence, voiceprint
+    texts = []
+    spk, spk_frames = None, 0
+    for out in outs:
+        if out.get("text"):
+            texts.append(out["text"])
+        for w in out.get("result", []): # every word it heard
+            if w.get("word") == answer: # is it the answer?
+                best = max(best, float(w.get("conf", 0.0)))             # keep the highest confidence
+        if "spk" in out and out.get("spk_frames", 0) > spk_frames:     # keep the longest voiceprint
+            spk, spk_frames = out["spk"], out["spk_frames"]
+    recognise.spk_frames = spk_frames   # for the messages below
+    xvec = spk if spk_frames >= MIN_SPK_FRAMES else None              # too little speech = no voiceprint
+    return " ".join(texts), best, xvec  # text heard, confidence, voiceprint
 
 
 def decide(model, wav_bytes, answer, verbose=False, spk_model=None, voiceprint=None):  # returns (result, text heard, confidence)
@@ -270,7 +284,11 @@ def enroll(args, model, spk_model, answer):
             continue
         text, conf, xvec = recognise(model, samples, answer, spk_model)
         if xvec is None:
-            print(f"  heard '{text}' but too little speech for a voiceprint - speak a bit longer, again")
+            n = getattr(recognise, "spk_frames", 0)
+            if n == 0:
+                print(f"  heard '{text}' but the speaker model gave no voiceprint - check the vosk-model-spk-0.4 folder")
+            else:
+                print(f"  heard '{text}' but only {n} frames of speech - say 'my answer is echo', again")
             continue
         vecs.append(np.asarray(xvec))
         print(f"  ok (heard '{text}')")
