@@ -1,6 +1,6 @@
 // game.h - MS3 game task (FreeRTOS): the Neural Calibrator state machine.
 //
-//   LOCKED --voice CORRECT--> WELCOME --Start--> ADJUST --FSR in zone (55..75)--> HOLD
+//   LOCKED --voice CORRECT--> WELCOME --Start--> ADJUST --FSR in zone (55..120)--> HOLD
 //   HOLD --5 s in the zone--> SUCCESS (green, motor CW, reward)  --Play again--> LOCKED
 //   HOLD --FSR leaves zone--> FAIL (red/yellow flash, motor CCW 1 s, gripper opens,
 //                                   "TRY AGAIN") --cue finished--> LOCKED
@@ -29,12 +29,13 @@
 // Brief: hold the FSR at 180 +- 5 for 5 s. Our FSR + gripper reads ~55 at a good grip,
 // so the zone starts there (the hold time is still 5 s).
 #define FSR_ZONE_LO        55u          // the zone starts where our gripper holds the crystal well (brief: 175)
-#define FSR_ZONE_HI        75u          // (brief: 185)
+#define FSR_ZONE_HI        120u         // wide on purpose: a normal grab stays inside (brief: 185)
 #define FSR_SAFETY         400u         // above this the gripper backs off by itself
 #define HOLD_MS            5000u        // 5 s hold timer
-#define OUT_OF_ZONE_MS     150u         // must be out of the zone this long to fail (3 ticks):
+#define OUT_OF_ZONE_MS     1500u        // must be out of the zone for 1.5 s in a row to fail:
+                                        // short slips and noisy readings are forgiven
                                         // one noisy reading must not end the game
-#define GRIP_STEP_US       20           // one Close/Open arrow press
+#define GRIP_STEP_US       10           // one Close/Open arrow press (small steps = fine control)
 
 typedef enum { ST_LOCKED, ST_WELCOME, ST_ADJUST, ST_HOLD, ST_SUCCESS, ST_FAIL } game_state_t;
 
