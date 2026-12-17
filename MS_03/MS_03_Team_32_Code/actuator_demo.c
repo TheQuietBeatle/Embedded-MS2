@@ -8,7 +8,7 @@
 // Open the USB serial monitor (115200) and press a key:
 //   h  home all (joints 90 deg one by one, gripper closed)
 //   o / c / r   gripper open / close / release (limp)
-//   1..5  pick a joint (waist, shoulder, elbow, wrist pitch, wrist roll)
+//   1..4  pick a joint (waist, shoulder, elbow, wrist pitch)
 //   + / -  move the picked joint 10 deg
 //   s  reward SUCCESS (motor CW)        f  reward FAIL (motor CCW 5 s)
 //   d  full demo sequence               x  STOP everything
@@ -33,7 +33,7 @@
 static TaskHandle_t sequence_task;      // woken by the console with a task notification
 
 static const char *joint_name[ACT_NUM_JOINTS] = {
-    "waist", "shoulder", "elbow", "wrist pitch", "wrist roll"
+    "waist", "shoulder", "elbow", "wrist pitch"
 };
 
 static void print_status(void) {        // 'p'
@@ -118,7 +118,7 @@ static void console(void *arg) {
         case 'o': ok = act_gripper_open();    printf("gripper open\n");    break;
         case 'c': ok = act_gripper_close();   printf("gripper close\n");   break;
         case 'r': ok = act_gripper_release(); printf("gripper release\n"); break;
-        case '1': case '2': case '3': case '4': case '5':
+        case '1': case '2': case '3': case '4':
                   joint = ch - '1'; printf("joint: %s\n", joint_name[joint]); break;
         case '+': case '-':
                   jog[joint] += (ch == '+') ? JOG_DEG : -JOG_DEG;
@@ -148,7 +148,7 @@ int main(void) {
     xTaskCreate(console,  "console",  512, NULL, CONSOLE_PRIORITY,  NULL);
 
     printf("\n=== Neural Calibrator - MS3 actuator task demo (FreeRTOS) ===\n"
-           "h home | o/c/r gripper | 1-5 joint, +/- move | s/f reward | d demo | x stop | p status\n");
+           "h home | o/c/r gripper | 1-4 joint, +/- move | s/f reward | d demo | x stop | p status\n");
 
     vTaskStartScheduler();              // never returns
     return 0;

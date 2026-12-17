@@ -61,8 +61,8 @@ typedef enum {
     ACT_SHOULDER,                       // shoulder lift
     ACT_ELBOW,                          // elbow bend
     ACT_WRIST_PITCH,                    // wrist up / down
-    ACT_WRIST_ROLL,                     // wrist twist
-    ACT_NUM_JOINTS                      // = 5 (the gripper is separate, in microseconds)
+    // (wrist roll removed in MS3: that servo is no longer on the arm)
+    ACT_NUM_JOINTS                      // = 4 (the gripper is separate, in microseconds)
 } act_joint_t;
 
 // ---- Commands ------------------------------------------------------------------------

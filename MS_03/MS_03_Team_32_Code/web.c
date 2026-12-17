@@ -71,7 +71,6 @@ static const joint_info_t joints[NUM_PAGE_JOINTS] = {
     {"shoulder",    "Shoulder (MG996R, GP1)",    "&darr; Down",  "Up &uarr;"},
     {"elbow",       "Elbow (MG996R, GP4)",       "Up &uarr;",    "&darr; Down"},
     {"wrist_pitch", "Wrist pitch (MG90S, GP14)", "&darr; Down",  "Up &uarr;"},
-    {"wrist_roll",  "Wrist roll (SG90, GP5)",    "&#8634; Left", "Right &#8635;"},
     {"gripper",     "Gripper (MG90S, GP15)",     "Close",        "Open"},
 };
 

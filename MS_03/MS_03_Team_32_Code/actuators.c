@@ -38,7 +38,7 @@ static uint32_t   handled;              // commands handled
 
 static const uint8_t joint_pin[ACT_NUM_JOINTS] = {      // same order as act_joint_t
     PIN_SERVO_WAIST, PIN_SERVO_SHOULDER, PIN_SERVO_ELBOW,
-    PIN_SERVO_WRIST_PITCH, PIN_SERVO_WRIST_ROLL,
+    PIN_SERVO_WRIST_PITCH,              // (no wrist roll: removed)
 };
 
 // ---- Command handling (runs inside the actuator task) ----------------------------------

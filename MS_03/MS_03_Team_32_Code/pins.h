@@ -6,7 +6,7 @@
 #define PIN_SERVO_WAIST           0u  // GP0 -> S1.SIG
 #define PIN_SERVO_SHOULDER        1u  // GP1 -> S2.SIG
 #define PIN_SERVO_ELBOW           4u  // GP4 -> S3.SIG
-#define PIN_SERVO_WRIST_ROLL      5u  // GP5 -> S4.SIG (wrist ROLL servo now plugged here; was wrist pitch)
+#define PIN_SERVO_WRIST_ROLL      5u  // GP5: NOT USED in MS3 (wrist roll servo removed from the arm)
 
 #define PIN_LED_RED               6u  // GP6 -> 220R -> red LED
 #define PIN_LED_GREEN             7u  // GP7 -> 220R -> green LED
