@@ -195,7 +195,7 @@ static void tick(void) {
 static void game_task(void *arg) {
     (void)arg;
     leds_init(PIN_LED_RED, PIN_LED_YELLOW, PIN_LED_GREEN);
-    act_home_all();                     // joints 90 deg one by one, gripper closed
+    act_home_all();                     // start pose one joint at a time, gripper open
     say("Solve the riddle: say the answer into the microphone.");
     enter(ST_LOCKED);
 
