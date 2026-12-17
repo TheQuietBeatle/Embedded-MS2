@@ -51,6 +51,7 @@ static void enter(game_state_t s) {
         say("Interface unlocked. Press Start.");
         break;
     case ST_ADJUST:
+        sensors_tare();                 // gripper is open at Start: zero the FSR now
         leds_set(255, 0, 0);            // brief: Adjustment mode = red
         say("Close the gripper on the crystal until the meter is in the green zone.");
         break;

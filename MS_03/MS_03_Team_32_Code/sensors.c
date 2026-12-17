@@ -16,6 +16,9 @@
 static TaskHandle_t task;
 static sensors_t    snap;               // published values (critical section)
 static volatile bool rec_request;       // set by the web, taken by the task
+static volatile bool tare_request = true;   // zero the FSR at start-up (and on each Start)
+static uint16_t     fsr_zero;           // resting FSR reading, subtracted from every value
+static uint32_t     tare_sum, tare_n;   // averaging the resting value
 static uint8_t      wav[WAV_HEADER_LEN + REC_SAMPLES * 2u] __attribute__((aligned(4)));  // 96 KB
 
 static void put_le16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
@@ -87,6 +90,17 @@ static void sensors_task(void *arg) {
 
         uint16_t raw   = fsr_read_raw();         // a few us
         uint16_t units = fsr_read_smooth();      // 16 conversions, smoothed
+        if (tare_request) {             // zero: average 10 readings (0.5 s) of the untouched sensor
+            if (tare_n == 0) tare_sum = 0;
+            tare_sum += units;
+            if (++tare_n >= 10) {
+                fsr_zero = (uint16_t)(tare_sum / tare_n);
+                tare_n = 0;
+                tare_request = false;
+                printf("[sensors] FSR zeroed at %u\n", fsr_zero);
+            }
+        }
+        units = units > fsr_zero ? units - fsr_zero : 0;    // resting sensor = 0
         uint32_t loud  = mic_ok ? mic_read_loudness() : 0;   // 10 ms by DMA, task sleeps
 
         taskENTER_CRITICAL();
@@ -112,6 +126,8 @@ void sensors_get(sensors_t *out) {
     *out = snap;
     taskEXIT_CRITICAL();
 }
+
+void sensors_tare(void) { tare_n = 0; tare_request = true; }
 
 bool sensors_request_record(void) {
     bool ok = false;

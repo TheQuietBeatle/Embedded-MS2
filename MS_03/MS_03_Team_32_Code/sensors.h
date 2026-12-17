@@ -42,7 +42,9 @@ typedef struct {
 
 bool sensors_start(void);               // init the FSR + mic, create the task
 void sensors_get(sensors_t *out);       // atomic copy of the latest values
-bool sensors_request_record(void);      // start a 3 s recording (false if busy or no mic)
+bool sensors_request_record(void);
+// Zero the FSR: the next 0.5 s of readings become the new "0" (nothing may touch it then).
+void sensors_tare(void);      // start a 3 s recording (false if busy or no mic)
 // The finished WAV file (header + 16-bit mono samples). Only valid while rec_state is
 // REC_READY; returns false otherwise.
 bool sensors_wav(const uint8_t **data, size_t *len);
