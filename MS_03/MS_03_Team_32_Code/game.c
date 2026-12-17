@@ -172,7 +172,7 @@ static void tick(void) {
     case ST_FAIL: {
         bool on = (ms_since(state_since) / 250u) % 2u == 0u;     // brief: flash red / yellow
         leds_set(on ? 255 : 0, on ? 0 : 255, 0);
-        if (bits & ACT_EVT_FAIL_DONE) {             // the 5 s CCW cue is over: reset
+        if (bits & ACT_EVT_FAIL_DONE) {             // the CCW cue is over: reset
             xEventGroupClearBits(actuators_events(), ACT_EVT_FAIL_DONE);
             leds_off();
             enter(ST_LOCKED);

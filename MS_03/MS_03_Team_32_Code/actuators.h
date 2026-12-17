@@ -82,7 +82,7 @@ typedef enum {
     ACT_CMD_GRIPPER_CLOSE,              // -> GRIPPER_CLOSE_US
     ACT_CMD_GRIPPER_RELEASE,            // stop the gripper pulses (limp)
     ACT_CMD_REWARD_SUCCESS,             // motor CW for REWARD_RELEASE_MS (motor.h)
-    ACT_CMD_REWARD_FAIL,                // motor CCW for FAIL_CUE_MS (5 s)
+    ACT_CMD_REWARD_FAIL,                // motor CCW for FAIL_CUE_MS (1 s)
     ACT_CMD_MOTOR_STOP,                 // motor coasts, cancels a reward run
     ACT_CMD_STOP_ALL,                   // emergency: freeze every joint where it is,
                                         // stop the gripper move, coast the motor
