@@ -6,7 +6,7 @@
 //   console    prio 1, polls USB every 20 ms         turns keys into actuator commands
 //
 // Open the USB serial monitor (115200) and press a key:
-//   h  home all (joints 90 deg one by one, gripper closed)
+//   h  home all (start pose one joint at a time, gripper open)
 //   o / c / r   gripper open / close / release (limp)
 //   1..4  pick a joint (waist, shoulder, elbow, wrist pitch)
 //   + / -  move the picked joint 10 deg
@@ -81,8 +81,8 @@ static void sequence(void *arg) {
         act_wait_arm_idle(pdMS_TO_TICKS(3000));
 
         printf("[seq] back home\n");
-        act_joint_to(ACT_SHOULDER, ACT_HOME_DEG);
-        act_joint_to(ACT_ELBOW, ACT_HOME_DEG);
+        act_joint_to(ACT_SHOULDER, act_home_deg[ACT_SHOULDER]);
+        act_joint_to(ACT_ELBOW, act_home_deg[ACT_ELBOW]);
         act_wait_arm_idle(pdMS_TO_TICKS(5000));
 
         printf("[seq] reward SUCCESS (CW)\n");
@@ -104,7 +104,7 @@ static void console(void *arg) {
     (void)arg;
     int joint = ACT_WAIST;              // joint moved by + / -
     float jog[ACT_NUM_JOINTS];          // the jog targets
-    for (int i = 0; i < ACT_NUM_JOINTS; i++) jog[i] = ACT_HOME_DEG;
+    for (int i = 0; i < ACT_NUM_JOINTS; i++) jog[i] = act_home_deg[i];
 
     for (;;) {
         int ch = getchar_timeout_us(0); // no waiting
@@ -113,7 +113,7 @@ static void console(void *arg) {
         bool ok = true;                 // false = queue full
         switch (ch) {
         case 'h': ok = act_home_all();
-                  for (int i = 0; i < ACT_NUM_JOINTS; i++) jog[i] = ACT_HOME_DEG;
+                  for (int i = 0; i < ACT_NUM_JOINTS; i++) jog[i] = act_home_deg[i];
                   printf("home\n"); break;
         case 'o': ok = act_gripper_open();    printf("gripper open\n");    break;
         case 'c': ok = act_gripper_close();   printf("gripper close\n");   break;

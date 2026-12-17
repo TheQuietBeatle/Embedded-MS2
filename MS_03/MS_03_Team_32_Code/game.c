@@ -51,7 +51,7 @@ static void enter(game_state_t s) {
         break;
     case ST_ADJUST:
         leds_set(255, 0, 0);            // brief: Adjustment mode = red
-        say("Close the gripper on the crystal until the meter reads 180 +- 5.");
+        say("Close the gripper on the crystal until the meter is in the green zone.");
         break;
     case ST_HOLD:
         leds_set(0, 255, 0);            // brief says blue; our build uses YELLOW for Hold

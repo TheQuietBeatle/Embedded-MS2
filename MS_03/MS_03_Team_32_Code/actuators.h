@@ -35,6 +35,7 @@
 
 #include "FreeRTOS.h"                   // FreeRTOS types (TickType_t, UBaseType_t)
 #include "event_groups.h"               // EventGroupHandle_t
+#include "gripper.h"                    // GRIPPER_OPEN_US for the home pose
 
 // ---- Task settings --------------------------------------------------------------
 #define ACT_TASK_PERIOD_MS     20u      // one servo frame
@@ -43,7 +44,13 @@
 #define ACT_QUEUE_LENGTH       16u      // commands that can wait at once
 
 // ---- Motion settings --------------------------------------------------------------
-#define ACT_HOME_DEG           90.0f    // home angle of every joint
+#define ACT_HOME_DEG           90.0f    // middle of the range (fallback)
+// Start / home pose (chosen on the real arm): "Home all" and power-up go here.
+#define ACT_HOME_WAIST         90.0f
+#define ACT_HOME_SHOULDER      155.0f
+#define ACT_HOME_ELBOW         125.0f
+#define ACT_HOME_WRIST_PITCH   90.0f
+#define ACT_HOME_GRIPPER_US    GRIPPER_OPEN_US     // 1900 us = fully open
 #define ACT_JOINT_MIN_DEG      5.0f     // safety limits for every joint
 #define ACT_JOINT_MAX_DEG      175.0f   // safety limits for every joint
 #define ACT_DEFAULT_STEP_DEG   2.0f     // per period -> 100 deg/s (same speed as MS2)
@@ -121,6 +128,7 @@ bool actuators_send(const act_cmd_t *cmd, TickType_t wait);
 // Short forms (all non-blocking: they never wait for a full queue).
 bool act_joint_to(act_joint_t joint, float deg);
 bool act_home_all(void);
+extern const float act_home_deg[];      // ACT_HOME_* in joint order
 bool act_gripper_open(void);
 bool act_gripper_close(void);
 bool act_gripper_to_us(uint16_t us);

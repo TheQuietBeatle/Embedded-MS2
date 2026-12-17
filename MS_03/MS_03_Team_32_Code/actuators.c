@@ -36,6 +36,10 @@ static uint32_t   power_gap;            // periods left before another servo may
 static run_kind_t run_kind = RUN_NONE;  // current motor run
 static uint32_t   handled;              // commands handled
 
+const float act_home_deg[ACT_NUM_JOINTS] = {          // home pose, same order as act_joint_t
+    ACT_HOME_WAIST, ACT_HOME_SHOULDER, ACT_HOME_ELBOW, ACT_HOME_WRIST_PITCH,
+};
+
 static const uint8_t joint_pin[ACT_NUM_JOINTS] = {      // same order as act_joint_t
     PIN_SERVO_WAIST, PIN_SERVO_SHOULDER, PIN_SERVO_ELBOW,
     PIN_SERVO_WRIST_PITCH,              // (no wrist roll: removed)
@@ -61,10 +65,10 @@ static void handle(const act_cmd_t *c) {                // apply one command
         break;
     case ACT_CMD_HOME_ALL:
         for (int i = 0; i < ACT_NUM_JOINTS; i++) {      // every joint
-            target[i] = ACT_HOME_DEG;                   // -> 90 deg
+            target[i] = act_home_deg[i];                // -> the start pose
             has_target[i] = true;                       // powered one by one (see step_all)
         }
-        set_gripper_target(GRIPPER_CLOSE_US);           // the gripper homes closed (agreed in MS2)
+        set_gripper_target(ACT_HOME_GRIPPER_US);        // the gripper starts open
         break;
     case ACT_CMD_GRIPPER_TO:    set_gripper_target((uint16_t)c->value);  break;
     case ACT_CMD_GRIPPER_OPEN:  set_gripper_target(GRIPPER_OPEN_US);     break;

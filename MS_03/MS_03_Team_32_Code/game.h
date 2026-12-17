@@ -1,6 +1,6 @@
 // game.h - MS3 game task (FreeRTOS): the Neural Calibrator state machine.
 //
-//   LOCKED --voice CORRECT--> WELCOME --Start--> ADJUST --FSR in 180+-5--> HOLD
+//   LOCKED --voice CORRECT--> WELCOME --Start--> ADJUST --FSR in zone (55+-10)--> HOLD
 //   HOLD --5 s in the zone--> SUCCESS (green, motor CW, reward)  --Play again--> LOCKED
 //   HOLD --FSR leaves zone--> FAIL (red/yellow flash, motor CCW 5 s, gripper opens,
 //                                   "TRY AGAIN") --cue finished--> LOCKED
@@ -26,9 +26,10 @@
 #define GAME_STACK_WORDS   512u
 #define GAME_QUEUE_LENGTH  16u
 
-// Brief: hold the FSR at 180 +- 5 for 5 s.
-#define FSR_TARGET         180u
-#define FSR_TOLERANCE      5u
+// Brief: hold the FSR at 180 +- 5 for 5 s. Our FSR + gripper reads ~55 at a good grip,
+// so the zone is centred there (the hold time is still 5 s).
+#define FSR_TARGET         55u          // the reading where our gripper holds the crystal well (brief: 180)
+#define FSR_TOLERANCE      10u          // zone 45..65
 #define FSR_ZONE_LO        (FSR_TARGET - FSR_TOLERANCE)
 #define FSR_ZONE_HI        (FSR_TARGET + FSR_TOLERANCE)
 #define FSR_SAFETY         400u         // above this the gripper backs off by itself
