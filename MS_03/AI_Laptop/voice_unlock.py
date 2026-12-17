@@ -33,6 +33,8 @@ Setup (once):
   Download "vosk-model-spk-0.4" from the same page and unzip it next to this script.
   Record the owner's voiceprint (5 times, same mic as the game):
     python voice_unlock.py --enroll 5
+  or from saved recordings (wav, or mp3/m4a/ogg if ffmpeg is installed):
+    python voice_unlock.py --enroll-files my_voice_folder
 
 Run (laptop connected to the Pico's "NeuralCalibrator" Wi-Fi):
   python voice_unlock.py                      # one attempt, Pico mic, answer "echo"
@@ -270,6 +272,66 @@ MESSAGES = {                            # text shown for each result
 }                                       # end of messages
 
 
+# ---------------------------------------------------------------- audio files
+def load_any_audio(path):
+    """Any audio file -> int16 mono 16 kHz samples. WAV is read directly (any rate,
+    mono/stereo, 8/16/24/32-bit); other formats (mp3, m4a, ogg, opus...) need ffmpeg."""
+    import subprocess
+    if path.lower().endswith(".wav"):
+        with wave.open(path, "rb") as w:
+            ch, width, rate = w.getnchannels(), w.getsampwidth(), w.getframerate()
+            raw = w.readframes(w.getnframes())
+        if width == 1:
+            x = (np.frombuffer(raw, np.uint8).astype(np.float64) - 128) * 256
+        elif width == 2:
+            x = np.frombuffer(raw, np.int16).astype(np.float64)
+        elif width == 3:
+            b = np.frombuffer(raw, np.uint8).reshape(-1, 3)
+            x = ((b[:, 0].astype(np.int32) | (b[:, 1].astype(np.int32) << 8) | (b[:, 2].astype(np.int32) << 16)) << 8 >> 16).astype(np.float64)
+        else:
+            x = np.frombuffer(raw, np.int32).astype(np.float64) / 65536
+        x = x.reshape(-1, ch).mean(axis=1)              # stereo -> mono
+        if rate != SAMPLE_RATE:                         # resample (linear is fine for speech)
+            n = int(len(x) * SAMPLE_RATE / rate)
+            x = np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x)
+        return np.clip(x, -32768, 32767).astype(np.int16)
+    try:
+        out = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", path, "-ar", str(SAMPLE_RATE),
+                              "-ac", "1", "-f", "s16le", "-"], capture_output=True, check=True).stdout
+    except FileNotFoundError:
+        raise ValueError(f"{path}: not a .wav and ffmpeg is not installed (convert it to .wav first)")
+    except subprocess.CalledProcessError as e:
+        raise ValueError(f"{path}: ffmpeg could not read it ({e.stderr.decode(errors='ignore').strip()[:120]})")
+    return np.frombuffer(out, np.int16)
+
+
+def enroll_from_files(args, model, spk_model, answer):
+    """Voiceprint from saved recordings of the owner instead of live recordings."""
+    paths = []
+    for p in args.enroll_files:         # files, or folders of files
+        if os.path.isdir(p):
+            paths += [os.path.join(p, f) for f in sorted(os.listdir(p))
+                      if f.lower().endswith((".wav", ".mp3", ".m4a", ".ogg", ".opus", ".aac", ".flac"))]
+        else:
+            paths.append(p)
+    vecs = []
+    for p in paths:
+        try:
+            samples = load_any_audio(p)
+        except (ValueError, wave.Error) as e:
+            print(f"  skip {p}: {e}")
+            continue
+        text, conf, xvec = recognise(model, samples, answer, spk_model)
+        if xvec is None:
+            print(f"  skip {p}: too little speech ({getattr(recognise, 'spk_frames', 0)} frames)")
+            continue
+        vecs.append(np.asarray(xvec))
+        print(f"  ok {os.path.basename(p)} (heard '{text}')")
+    if len(vecs) < 2:
+        sys.exit("Need at least 2 usable recordings of the owner.")
+    return save_voiceprint(args, vecs, answer)
+
+
 # ---------------------------------------------------------------- enrolment
 def get_recording(args):                # one recording from the chosen source
     if args.wav:
@@ -301,6 +363,10 @@ def enroll(args, model, spk_model, answer):
         vecs.append(np.asarray(xvec))
         print(f"  ok (heard '{text}')")
 
+    return save_voiceprint(args, vecs, answer)
+
+
+def save_voiceprint(args, vecs, answer):
     mean = np.mean(vecs, axis=0)
     # How close is each recording to the average of the OTHER ones? That is how close
     # the owner will score in the game; set the threshold a margin below the worst one.
@@ -327,6 +393,8 @@ def main():                             # returns the exit code: 0 correct, 1 no
     ap.add_argument("--spk-model", default="vosk-model-spk-0.4", help="Vosk speaker model folder")
     ap.add_argument("--voiceprint", default="voiceprint.json", help="saved owner voiceprint")
     ap.add_argument("--enroll", type=int, metavar="N", help="record the owner's voice N times and save the voiceprint")
+    ap.add_argument("--enroll-files", nargs="+", metavar="FILE",
+                    help="make the voiceprint from saved recordings (files or a folder) instead of recording")
     ap.add_argument("--no-speaker", action="store_true", help="accept any voice")
     ap.add_argument("--watch", action="store_true",
                     help="MS3 demo mode: run forever, listen only while the Pico is LOCKED, report every result")
@@ -342,6 +410,8 @@ def main():                             # returns the exit code: 0 correct, 1 no
     spk_model, voiceprint = None, None
     if not args.no_speaker:
         spk_model = load_spk_model(args.spk_model)
+        if args.enroll_files:
+            return enroll_from_files(args, model, spk_model, answer)
         if args.enroll:
             return enroll(args, model, spk_model, answer)
         voiceprint = load_voiceprint(args.voiceprint)
