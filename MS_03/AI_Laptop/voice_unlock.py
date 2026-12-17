@@ -358,7 +358,7 @@ def enroll(args, model, spk_model, answer):
         if xvec is None:
             n = getattr(recognise, "spk_frames", 0)
             if n == 0:
-                print(f"  heard '{text}' but the speaker model gave no voiceprint - check the vosk-model-spk-0.4 folder")
+                print(f"  heard '{text}' but it was too short to measure your voice - say the whole phrase 'my answer is {answer}', again")
             else:
                 print(f"  heard '{text}' but only {n} frames of speech - say 'my answer is echo', again")
             continue
