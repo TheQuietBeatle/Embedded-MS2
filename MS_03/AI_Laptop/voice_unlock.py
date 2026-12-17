@@ -80,7 +80,7 @@ def http_get(url, **kw):                # kw = extra options passed to requests.
     last = None                         # last error seen
     for attempt in range(1, HTTP_RETRIES + 1):          # try a few times
         try:                            # the request may fail
-            r = requests.get(url, timeout=HTTP_TIMEOUT, **kw)           # send it
+            r = requests.get(url, timeout=kw.get("timeout", HTTP_TIMEOUT), **{k: v for k, v in kw.items() if k != "timeout"})  # send it
             r.raise_for_status()        # treat HTTP errors (404...) as failures
             return r                    # success
         except requests.RequestException as e:          # timeout, no connection, HTTP error...
@@ -103,7 +103,7 @@ def record_on_pico(pico):               # pico = base address, e.g. http://192.1
     while time.time() < deadline:       # poll until then
         rec = http_get(f"{pico}/state").json().get("rec", {})           # current recording status
         if rec.get("state") == "ready" and rec.get("id") != old_id:     # finished, and it's a new one
-            return http_get(f"{pico}/audio.wav", params={"id": rec["id"]}).content  # download it
+            return http_get(f"{pico}/audio.wav", params={"id": rec["id"]}, timeout=12.0).content  # 96 KB: give it time
         time.sleep(0.2)                 # wait before asking again
     raise TimeoutError("Pico did not finish the recording in time")     # took too long
 
@@ -260,6 +260,8 @@ def decide(model, wav_bytes, answer, verbose=False, spk_model=None, voiceprint=N
         return (CORRECT if sim >= threshold else STRANGER), text, conf
     if conf > 0:                     # model thinks it might be the answer, but isn't sure
         return UNCLEAR, text, conf      # ask the player to repeat
+    if not text.replace("[unk]", "").strip() and "[unk]" not in text:
+        return UNCLEAR, text, conf      # loud but no words at all = noise (servo buzz, bump)
     return WRONG, text, conf         # loud enough, but only other words ([unk]) were heard
 
 
