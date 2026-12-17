@@ -1,6 +1,6 @@
 // game.h - MS3 game task (FreeRTOS): the Neural Calibrator state machine.
 //
-//   LOCKED --voice CORRECT--> WELCOME --Start--> ADJUST --FSR in zone (20..120)--> HOLD
+//   LOCKED --voice CORRECT--> WELCOME --Start--> ADJUST --FSR in zone (30..120)--> HOLD
 //   HOLD --5 s in the zone--> SUCCESS (green, motor CW, reward)  --Play again--> LOCKED
 //   HOLD --FSR leaves zone--> FAIL (red/yellow flash, motor CCW 0.5 s, gripper opens,
 //                                   "TRY AGAIN") --cue finished--> LOCKED
@@ -28,7 +28,7 @@
 
 // Brief: hold the FSR at 180 +- 5 for 5 s. Our FSR + gripper reads ~55 at a good grip,
 // so the zone starts there (the hold time is still 5 s).
-#define FSR_ZONE_LO        20u          // the zone starts here (after auto-zero; brief: 175)
+#define FSR_ZONE_LO        30u          // the zone starts here (after auto-zero; brief: 175)
 #define FSR_ZONE_HI        120u         // wide on purpose: a normal grab stays inside (brief: 185)
 #define FSR_SAFETY         400u         // above this the gripper backs off by itself
 #define HOLD_MS            5000u        // 5 s hold timer
