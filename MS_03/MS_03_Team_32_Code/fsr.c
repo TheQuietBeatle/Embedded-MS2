@@ -4,7 +4,7 @@
 #include "hardware/adc.h"               // Pico SDK analog-to-digital converter
 
 #define FSR_AVG_SAMPLES 16u             // readings averaged for one units / voltage value
-#define FSR_DEADBAND    25u   // units below this count as "not pressed"
+#define FSR_DEADBAND    10u   // units below this count as "not pressed" (was 25: lighter touches now count)
 #define FSR_SMOOTH_SHIFT 2    // new reading weighs 1/4 (bigger = calmer but slower)
 
 static uint8_t fsr_input;   // ADC input number (GP26 = 0, GP27 = 1, GP28 = 2)
@@ -30,7 +30,8 @@ uint16_t fsr_read_avg(uint8_t n) {      // average of n readings
 }                                       // end of fsr_read_avg
 
 uint16_t fsr_read_units(void) {         // force as 0-1000
-    return (uint16_t)((uint32_t)fsr_read_avg(FSR_AVG_SAMPLES) * 1000u / FSR_ADC_MAX);  // scale 0-4095 to 0-1000
+    uint32_t u = (uint32_t)fsr_read_avg(FSR_AVG_SAMPLES) * 1000u * FSR_GAIN / FSR_ADC_MAX;  // scale 0-4095 to 0-1000, x gain
+    return (uint16_t)(u > 1000u ? 1000u : u);   // a hard press saturates at 1000
 }                                       // end of fsr_read_units
 
 float fsr_read_voltage(void) {          // force as a voltage

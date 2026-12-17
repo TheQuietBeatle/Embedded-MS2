@@ -8,6 +8,9 @@
 #include <stdint.h>                     // uint8_t, uint16_t
 
 #define FSR_ADC_MAX 4095u   // 12-bit ADC
+// Sensitivity: units are multiplied by this (1 = MS2 scale). Raise it if the meter barely
+// moves when the gripper squeezes; lower it if it jumps into the zone at a touch.
+#define FSR_GAIN    3u
 
 // Set up the ADC on pin (must be GP26, GP27 or GP28).
 void     fsr_init(uint8_t pin);         // call once before any reading
