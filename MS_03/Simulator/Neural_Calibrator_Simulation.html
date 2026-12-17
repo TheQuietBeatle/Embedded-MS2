@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neural Calibrator - SIMULATION</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:system-ui,sans-serif;background:#111;color:#eee;font-size:clamp(11px,1.6vh,15px);overflow:hidden}
+#app{height:100vh;display:grid;gap:1vh;padding:1vh;grid-template-rows:auto 1fr auto;grid-template-columns:1fr 1fr 1fr}
+.top{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font-size:2.2vh;margin:0}
+.chip{padding:.3vh 1vw;border-radius:99px;background:#2d3340;font-weight:700;font-size:1.8vh}
+.card{background:#1c1f26;border-radius:10px;padding:1.2vh 1vw;display:flex;flex-direction:column;gap:.8vh;min-height:0;overflow:hidden}
+.col{display:flex;flex-direction:column;gap:1vh;min-height:0}
+.col>.card{flex:1}
+.big{font-size:2.4vh;font-weight:700}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.lbl{font-weight:600}
+.sm{font-size:1.9vh;font-weight:700;font-variant-numeric:tabular-nums}
+.meta{color:#999;font-size:1.4vh}
+.btns{display:flex;gap:.5vw}
+button{flex:1;padding:.9vh .4vw;font-size:1.7vh;border:0;border-radius:8px;background:#2d3340;color:#eee;cursor:pointer}
+button:active{background:#4f9cff}
+button.go{background:#2f6fd6}
+button.warn{background:#5a2a30}
+button:disabled{opacity:.4}
+.bar{position:relative;height:3.4vh;background:#2d3340;border-radius:1.3vh;overflow:hidden;flex:none}
+.bar.thin{height:1.4vh}
+.fill{position:absolute;left:0;top:0;bottom:0;width:0;background:#4f9cff;transition:width .2s,background .2s}
+.zone{position:absolute;top:0;bottom:0;background:#3ecf8e;opacity:.55;min-width:3px}
+.safe{position:absolute;top:0;bottom:0;right:0;background:#ff5d5d;opacity:.3}
+.riddle{font-style:italic;line-height:1.35}
+.ok{background:#173d2b}.bad{background:#4a1f24}
+.hide{display:none!important}
+.msg{color:#ddd;min-height:1.3em}
+.joint{display:grid;grid-template-columns:7.5em 3.2em 1fr 2.4em 2.4em;align-items:center;gap:.4vw}
+.joint button{padding:.5vh 0}
+input[type=range]{width:100%;margin:0;accent-color:#4f9cff}
+.big-meter{font-size:10vh;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.screen{flex:1;display:flex;flex-direction:column;gap:.8vh;justify-content:center}
+.leds{display:flex;gap:.6vw}
+.led{width:2vh;height:2vh;border-radius:50%;background:#333}
+@media (max-width:700px),(orientation:portrait){
+  body{font-size:12px}
+  #app{grid-template-columns:1fr 1fr;grid-template-rows:auto auto 1fr auto}
+  #c3{grid-column:1/-1}
+  .big-meter{font-size:7vh}
+}
+</style>
+</head>
+<body>
+<div id="simbanner" style="position:fixed;top:0;left:50%;transform:translateX(-50%);background:#b8860b;color:#111;font-weight:800;padding:2px 14px;border-radius:0 0 8px 8px;z-index:99;font-size:13px">SIMULATION - no hardware, for explaining the logic</div>
+<div id="simpanel" style="position:fixed;left:24px;bottom:120px;width:300px;background:#2a2410;border:2px solid #b8860b;border-radius:10px;padding:8px;z-index:99;font-size:12px">
+ <div style="font-weight:700;margin-bottom:4px">Simulator controls</div>
+ <div style="margin-bottom:4px">Laptop AI result:</div>
+ <div class="btns" style="flex-wrap:wrap">
+  <button onclick="simVoice('correct')">You: "echo"</button>
+  <button onclick="simVoice('stranger')">Friend: "echo"</button>
+  <button onclick="simVoice('wrong')">Wrong word</button>
+  <button onclick="simVoice('no_speech')">Silence</button>
+ </div>
+ <div style="margin:6px 0 2px">FSR (pressure on the sensor): <b id="simfsrv">0</b></div>
+ <input id="simfsr" type="range" min="0" max="500" value="0" oninput="SIM.fsrManual=+this.value;document.getElementById('simfsrv').textContent=this.value">
+ <div class="meta" style="margin-top:4px">Or use Close/Open: each Close step adds pressure once the jaws touch.</div>
+</div>
+
+<div id="app">
+<div class="top">
+  <h1>Neural Calibrator</h1>
+  <span class="meta" id="conn">connecting...</span>
+  <span class="chip" id="chip">...</span>
+</div>
+
+<!-- Column 1: game -->
+<div class="col" id="c1">
+  <div class="card" id="gamecard">
+    <div class="screen hide" id="s_LOCKED">
+      <div class="big">&#128274; Locked</div>
+      <div class="riddle" id="riddle"></div>
+      <div class="meta">Say the answer into the arm's microphone. Only the registered voice can unlock.</div>
+      <div class="row"><span class="lbl" id="lrec"></span><span class="meta" id="latt"></span></div>
+    </div>
+    <div class="screen hide" id="s_WELCOME">
+      <div class="big">&#128275; Welcome, calibrator</div>
+      <div>Hold the grip in the green zone for 5 seconds.</div>
+      <div class="btns"><button class="go" onclick="go('/start')">Start</button></div>
+    </div>
+    <div class="screen hide" id="s_GRIP">
+      <div class="big" id="griptitle">Adjust</div>
+      <div>Close the gripper on the crystal until the meter is in the green zone.</div>
+    </div>
+    <div class="screen hide" id="s_SUCCESS">
+      <div class="big">&#127881; Calibrated!</div>
+      <div class="btns"><button class="go" onclick="go('/reset')">Play again</button></div>
+    </div>
+    <div class="screen hide" id="s_FAIL">
+      <div class="big">TRY AGAIN</div>
+      <div>The grip left the zone. Gripper opens, system resets...</div>
+    </div>
+  </div>
+  <div class="card" style="flex:none">
+    <div class="msg" id="msg"></div>
+    <div class="btns"><button class="warn" onclick="go('/reset')">Reset</button></div>
+  </div>
+</div>
+
+<!-- Column 2: measurements -->
+<div class="col" id="c2">
+  <div class="card" style="justify-content:space-evenly">
+    <div class="row"><span class="lbl">Grip Integrity Meter (FSR)</span><span class="lbl" id="fsrst">--</span></div>
+    <div class="row" style="align-items:center"><span class="big-meter" id="fsr">--</span><span class="meta" id="fsrinfo"></span></div>
+    <div class="bar"><div class="fill" id="fsrbar"></div><div class="zone" id="zone"></div><div class="safe" id="safe"></div></div>
+    <div class="btns">
+      <button onclick="go('/step?servo=gripper&delta='+(-D.gstep))">&#9664; Close</button>
+      <button onclick="go('/step?servo=gripper&delta='+D.gstep)">Open &#9654;</button>
+    </div>
+    <div class="row"><span class="lbl">Hold timer</span><span class="sm" id="holds">0.0 / 5.0 s</span></div>
+    <div class="bar thin"><div class="fill" id="holdbar" style="background:#f5b942"></div></div>
+  </div>
+  <div class="card" style="flex:none">
+    <div class="row"><span class="lbl">Microphone</span><span class="sm" id="mic">--</span></div>
+    <div class="bar thin"><div class="fill" id="micbar"></div></div>
+    <div class="row"><span class="meta" id="recst"></span>
+      <button id="recbtn" style="flex:none;padding:.5vh 1vw" onclick="go('/record')">&#9679; Record 3 s</button></div>
+    <audio id="player" controls style="width:100%;height:3.5vh;display:none"></audio>
+  </div>
+  <div class="card" style="flex:none">
+    <div class="row"><span class="lbl">LEDs</span>
+      <span class="leds"><span class="led" id="led_r"></span><span class="led" id="led_y"></span><span class="led" id="led_g"></span></span></div>
+    <div class="row"><span class="lbl">Reward motor</span><span class="sm"><span id="mot">0</span>%</span></div>
+    <div class="btns">
+      <button onclick="go('/motor?dir=1')">CW</button>
+      <button onclick="go('/motor?dir=-1')">CCW 0.5 s</button>
+      <button class="warn" onclick="go('/motor?dir=0')">Stop</button>
+    </div>
+  </div>
+</div>
+
+<!-- Column 3: arm -->
+<div class="col" id="c3">
+  <div class="card">
+    <div class="row"><span class="lbl">Arm</span><span class="meta">manual in WELCOME / ADJUST / HOLD</span></div>
+    <div id="joints" style="display:flex;flex-direction:column;gap:.9vh;flex:1;justify-content:space-around"></div>
+    <div class="btns"><button onclick="go('/home')">Home all</button>
+      <button onclick="go('/grip?do=open')">Gripper open</button><button onclick="go('/grip?do=close')">Gripper closed</button></div>
+  </div>
+</div>
+
+<div class="meta" style="grid-column:1/-1" id="tasks"></div>
+</div>
+
+
+<script>
+// ---------------- SIMULATED PICO (mirrors game.c / actuators.c logic) ----------------
+const SIM={state:'LOCKED',msg:'Solve the riddle: say the answer into the microphone.',since:Date.now(),
+  zoneSince:0,outSince:0,attempts:0,rewardDone:false,motor:0,motorUntil:0,run:null,
+  grip:1900,gripTarget:1900,fsrManual:0,recId:0,rec:'idle',recUntil:0,
+  joints:{waist:90,shoulder:155,elbow:125,wrist_pitch:90}};
+const ZLO=30,ZHI=120,SAFE=400,HOLD=5000,GRACE=1500,OPEN=1900,CLOSE=1400,TOUCH=1600,MOTOR_MS=500;
+function say(m){SIM.msg=m}
+function enter(s){SIM.state=s;SIM.since=Date.now();
+  if(s==='LOCKED')SIM.attempts=0;
+  if(s==='WELCOME')say('Interface unlocked. Press Start.');
+  if(s==='ADJUST')say('Close the gripper on the crystal until the meter is in the green zone.');
+  if(s==='HOLD'){SIM.zoneSince=Date.now();SIM.outSince=0;say('In the zone - hold it for 5 seconds!')}
+  if(s==='SUCCESS'){SIM.rewardDone=false;motor(100,'reward');say('Calibrated! Releasing your reward...')}
+  if(s==='FAIL'){motor(-100,'fail');SIM.gripTarget=OPEN;SIM.fsrManual=0;simSlider(0);say('TRY AGAIN - the grip left the zone.')}}
+function motor(sp,kind){SIM.motor=sp;SIM.run=kind;SIM.motorUntil=Date.now()+MOTOR_MS}
+function simSlider(v){const e=document.getElementById('simfsr');if(e){e.value=v;document.getElementById('simfsrv').textContent=v}}
+function fsr(){ // pressure from the gripper squeezing (below TOUCH us) plus the manual slider
+  const squeeze=Math.max(0,TOUCH-SIM.grip)*0.6; const noise=(Math.random()-0.5)*4;
+  const v=Math.round(Math.max(0,squeeze+SIM.fsrManual+noise)); return v<3?0:v}
+function simVoice(r){ // what /unlock?result=... does on the Pico
+  SIM.rec='recording';SIM.recUntil=Date.now()+1200;
+  setTimeout(()=>{if(SIM.state!=='LOCKED')return;SIM.attempts++;
+    if(r==='correct')enter('WELCOME');
+    else if(r==='wrong')say('Wrong answer. Try again.');
+    else if(r==='stranger')say('Voice not recognised. Only the registered calibrator can unlock.');
+    else say('No speech heard. Speak closer to the microphone.')},1300)}
+function tick(){const now=Date.now();
+  if(SIM.grip!==SIM.gripTarget){const d=SIM.gripTarget-SIM.grip;SIM.grip+=Math.sign(d)*Math.min(Math.abs(d),22)}
+  if(SIM.motor&&now>=SIM.motorUntil){SIM.motor=0;
+    if(SIM.run==='reward'&&SIM.state==='SUCCESS'){SIM.rewardDone=true;say('Reward released! Press Play again.')}
+    if(SIM.run==='fail'&&SIM.state==='FAIL'){enter('LOCKED');say('TRY AGAIN - solve the riddle to unlock.')}
+    SIM.run=null}
+  if(SIM.rec==='recording'&&now>=SIM.recUntil){SIM.rec='ready';SIM.recId++}
+  const u=fsr(),inz=u>=ZLO&&u<=ZHI;
+  if(SIM.state==='ADJUST'){ if(u>=SAFE){SIM.gripTarget=Math.min(OPEN,SIM.grip+60);say('Too hard! The gripper backed off - close it more gently.')} else if(inz)enter('HOLD')}
+  else if(SIM.state==='HOLD'){ if(inz)SIM.outSince=0; else if(!SIM.outSince)SIM.outSince=now; else if(now-SIM.outSince>=GRACE){enter('FAIL');return}
+    if(now-SIM.zoneSince>=HOLD)enter('SUCCESS')}}
+setInterval(tick,50);
+function stateJSON(){const u=fsr(),st=SIM.state,keys=[['waist','Waist'],['shoulder','Shoulder'],['elbow','Elbow'],['wrist_pitch','Wrist pitch']];
+  const servos=keys.map(([k,l])=>({key:k,label:l,dn:'-',up:'+',angle:SIM.joints[k],target:SIM.joints[k],lo:5,hi:175}));
+  servos.push({key:'gripper',label:'Gripper',dn:'Close',up:'Open',angle:SIM.grip,target:SIM.gripTarget,lo:CLOSE,hi:OPEN});
+  return {game:{state:st,msg:SIM.msg,hold_ms:st==='HOLD'?Date.now()-SIM.zoneSince:(st==='SUCCESS'?HOLD:0),hold_total:HOLD,attempts:SIM.attempts},
+   riddle:'I speak without a mouth and hear without ears. I have no body, but I come alive with wind. What am I?',
+   servos,motor:SIM.motor,moving:SIM.grip!==SIM.gripTarget,nudge:5,gstep:10,
+   fsr:{units:u,raw:50+u*4,zone_lo:ZLO,zone_hi:ZHI,safety:SAFE,scale:500},
+   mic:{ok:true,level:SIM.rec==='recording'?150+Math.round(Math.random()*100):Math.round(Math.random()*8),quiet:10,loud:400},
+   rec:{state:SIM.rec==='recording'?'recording':'idle',secs:3,id:SIM.recId},
+   up:Math.round(performance.now()/1000),wd:false,
+   stack:{actuators:446,sensors:353,game:311,net:879},heap:40440}}
+function q(p,n){const m=new RegExp('[?&]'+n+'=([^&]*)').exec(p);return m?decodeURIComponent(m[1]):null}
+const manual=()=>['WELCOME','ADJUST','HOLD'].includes(SIM.state);
+window.fetch=async function(p){ // every button on the page goes here instead of the Pico
+  if(p.startsWith('/start')&&SIM.state==='WELCOME')enter('ADJUST');
+  else if(p.startsWith('/reset')){SIM.motor=0;SIM.gripTarget=OPEN;SIM.fsrManual=0;simSlider(0);enter('LOCKED');say('System reset. Solve the riddle to unlock.')}
+  else if(p.startsWith('/step')&&manual()){const k=q(p,'servo'),d=+q(p,'delta');
+    if(k==='gripper')SIM.gripTarget=Math.max(CLOSE,Math.min(OPEN,SIM.gripTarget+d*3)); else SIM.joints[k]=Math.max(5,Math.min(175,SIM.joints[k]+d))}
+  else if(p.startsWith('/set')&&manual()){const k=q(p,'servo'),a=+q(p,'angle');if(k==='gripper')SIM.gripTarget=a;else SIM.joints[k]=a}
+  else if(p.startsWith('/grip')&&manual())SIM.gripTarget=q(p,'do')==='open'?OPEN:CLOSE;
+  else if(p.startsWith('/home')&&!['HOLD','SUCCESS','FAIL'].includes(SIM.state)){SIM.joints={waist:90,shoulder:155,elbow:125,wrist_pitch:90};SIM.gripTarget=OPEN}
+  else if(p.startsWith('/motor')&&['LOCKED','WELCOME'].includes(SIM.state)){const d=+q(p,'dir');if(d)motor(d>0?100:-100,'test');else SIM.motor=0}
+  else if(p.startsWith('/record')){SIM.rec='recording';SIM.recUntil=Date.now()+3000}
+  return {json:async()=>stateJSON()}};
+</script>
+<script>
+const $=id=>document.getElementById(id);
+let D={},built=false,drag=null,lastRec=-1;
+const SCREENS=['LOCKED','WELCOME','GRIP','SUCCESS','FAIL'];
+function pct(v,f){return Math.min(100,Math.max(0,v*100/f.scale))+'%'}
+function build(d){
+  let h='';
+  for(const s of d.servos){
+    const k=s.key,g=k==='gripper';
+    h+='<div class="joint"><span>'+s.label.split(' (')[0]+'</span><span class="sm" id="v_'+k+'"></span>'+
+       '<input id="r_'+k+'" type="range" min="'+s.lo+'" max="'+s.hi+'" onpointerdown="drag=\''+k+'\'" onchange="go(\'/set?servo='+k+'&angle=\'+this.value).then(()=>drag=null)">'+
+       '<button onclick="go(\'/step?servo='+k+'&delta='+(g?-d.gstep:-d.nudge)+'\')">&minus;</button>'+
+       '<button onclick="go(\'/step?servo='+k+'&delta='+(g?d.gstep:d.nudge)+'\')">+</button></div>';
+  }
+  $('joints').innerHTML=h;built=true;
+}
+function show(d){
+  D=d;if(!built)build(d);
+  const st=d.game.state,scr=(st==='ADJUST'||st==='HOLD')?'GRIP':st;
+  for(const s of SCREENS)$('s_'+s).classList.toggle('hide',s!==scr);
+  $('gamecard').className='card'+(st==='SUCCESS'||st==='WELCOME'?' ok':st==='FAIL'?' bad':'');
+  $('griptitle').textContent=st==='HOLD'?'Hold it!':'Adjust';
+  $('chip').textContent=st;
+  $('chip').style.background={LOCKED:'#2d3340',WELCOME:'#2f6fd6',ADJUST:'#a33',HOLD:'#b8860b',SUCCESS:'#1f8a4c',FAIL:'#a33'}[st];
+  $('msg').textContent=d.game.msg;
+  $('riddle').textContent=d.riddle;
+  $('conn').textContent=d.moving?'arm moving...':'connected';
+  // LEDs (what the game shows)
+  const flash=Math.floor(Date.now()/250)%2===0;
+  const L={LOCKED:[0,0,0],WELCOME:[0,0,0],ADJUST:[1,0,0],HOLD:[0,1,0],SUCCESS:[0,0,1],FAIL:flash?[1,0,0]:[0,1,0]}[st];
+  $('led_r').style.background=L[0]?'#ff4d4d':'#333';$('led_y').style.background=L[1]?'#f5c542':'#333';$('led_g').style.background=L[2]?'#3ecf8e':'#333';
+  // mic
+  const m=d.mic,mp=m.ok?Math.min(100,Math.max(0,Math.log10(Math.max(m.level,m.quiet)/m.quiet)/Math.log10(m.loud/m.quiet)*100)):0;
+  $('micbar').style.width=mp+'%';$('mic').textContent=m.ok?m.level:'not detected';
+  const r=d.rec,recTxt=!m.ok?'Microphone not detected':(r.state==='recording'?'Recording... speak now!':(r.state==='ready'?'Last recording ready':'Waiting for the laptop'));
+  $('lrec').textContent=recTxt;$('recst').textContent=recTxt;
+  $('lrec').style.color=$('recst').style.color=r.state==='recording'?'#f5b942':'#999';
+  $('latt').textContent=d.game.attempts?('attempts: '+d.game.attempts):'';
+  $('recbtn').disabled=r.state==='recording';
+  if(r.state==='ready'&&r.id!==lastRec){lastRec=r.id;}
+  // grip meter
+  const f=d.fsr,u=f.units;
+  $('fsr').textContent=u;$('fsrbar').style.width=pct(u,f);
+  $('zone').style.left=pct(f.zone_lo,f);$('zone').style.width=pct(f.zone_hi-f.zone_lo,f);$('safe').style.left=pct(f.safety,f);
+  let t,c;
+  if(u>=f.safety){t='TOO HARD';c='#ff5d5d'}else if(u>f.zone_hi){t='Too hard';c='#f5b942'}
+  else if(u>=f.zone_lo){t='IN ZONE';c='#3ecf8e'}else{t=u<5?'No pressure':'Too light';c='#4f9cff'}
+  $('fsrst').textContent=t;$('fsrst').style.color=c;$('fsrbar').style.background=c;$('fsr').style.color=c;
+  $('fsrinfo').textContent='zone '+f.zone_lo+'-'+f.zone_hi+' | raw '+f.raw;
+  $('holds').textContent=(d.game.hold_ms/1000).toFixed(1)+' / '+(d.game.hold_total/1000).toFixed(1)+' s';
+  $('holdbar').style.width=Math.min(100,d.game.hold_ms*100/d.game.hold_total)+'%';
+  // arm
+  for(const s of d.servos){$('v_'+s.key).textContent=s.angle+(s.key==='gripper'?'':'\u00b0');if(drag!==s.key)$('r_'+s.key).value=s.target}
+  $('mot').textContent=d.motor;
+  $('tasks').textContent='uptime '+d.up+' s'+(d.wd?' (restarted by watchdog)':'')+'  |  FreeRTOS stack free (words): '+Object.entries(d.stack).map(e=>e[0]+' '+e[1]).join(', ')+'  |  heap free '+d.heap+' B';
+}
+async function go(p){try{show(await (await fetch(p)).json())}catch(e){$('conn').textContent='no response from Pico'}}
+go('/state');
+let busy=false;
+setInterval(async()=>{if(busy)return;busy=true;await go('/state');busy=false},250);
+</script>
+</body>
+</html>
