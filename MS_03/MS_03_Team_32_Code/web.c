@@ -31,6 +31,7 @@
 #include "pico/cyw43_arch.h"
 #include "lwip/tcp.h"
 #include "lwip/ip4_addr.h"
+#include "hardware/watchdog.h"
 
 #include "gripper.h"
 #include "actuators.h"
@@ -124,6 +125,8 @@ static size_t state_json(char *out, size_t cap) {
     ADD("\"rec\":{\"state\":\"%s\",\"secs\":%u,\"id\":%lu},",
         s.rec_state == REC_READY ? "ready" : s.rec_state == REC_IDLE ? "idle" : "recording",
         REC_SECONDS, (unsigned long)s.rec_id);
+    ADD("\"up\":%lu,\"wd\":%s,", (unsigned long)(xTaskGetTickCount() / configTICK_RATE_HZ),
+        watchdog_caused_reboot() ? "true" : "false");   // uptime: if it drops back to 0 the Pico restarted
     ADD("\"stack\":{\"actuators\":%lu,\"sensors\":%lu,\"game\":%lu,\"net\":%lu},\"heap\":%u}",
         (unsigned long)actuators_stack_free_words(), (unsigned long)sensors_stack_free_words(),
         (unsigned long)game_stack_free_words(), (unsigned long)web_stack_free_words(),
@@ -363,6 +366,9 @@ static void net_task(void *arg) {
     (void)arg;
     for (int i = 0; i < 50 && !stdio_usb_connected(); i++) vTaskDelay(pdMS_TO_TICKS(100));  // up to 5 s for the serial monitor
     printf("\n=== Neural Calibrator - MS3 (FreeRTOS) ===\n");
+    printf("Start-up reason: %s\n", watchdog_caused_reboot()
+           ? "WATCHDOG (the program froze or hit a fault and restarted itself)"
+           : "power-on / reset button (a power dip from the servos looks like this too)");
 
     if (cyw43_arch_init()) {            // must run inside a task with lwIP + FreeRTOS
         printf("Wi-Fi chip failed to start\n");
@@ -372,6 +378,9 @@ static void net_task(void *arg) {
     struct netif *net = &cyw43_state.netif[CYW43_ITF_STA];
     bool own = !wifi_join();
     if (own) net = start_own_network();
+    // Power saving OFF: by default the Wi-Fi chip naps between beacons, and in access-point
+    // mode that makes laptops/phones drop the connection every so often.
+    cyw43_wifi_pm(&cyw43_state, CYW43_NONE_PM);
     cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 1);      // onboard LED on = network up
 
     if (!http_start()) { printf("Web server failed to start\n"); vTaskDelete(NULL); }

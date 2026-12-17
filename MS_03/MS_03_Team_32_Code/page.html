@@ -190,7 +190,7 @@ function show(d){
   // arm
   for(const s of d.servos){$('v_'+s.key).textContent=s.angle+(s.key==='gripper'?'':'\u00b0');if(drag!==s.key)$('r_'+s.key).value=s.target}
   $('mot').textContent=d.motor;
-  $('tasks').textContent='FreeRTOS stack free (words): '+Object.entries(d.stack).map(e=>e[0]+' '+e[1]).join(', ')+'  |  heap free '+d.heap+' B';
+  $('tasks').textContent='uptime '+d.up+' s'+(d.wd?' (restarted by watchdog)':'')+'  |  FreeRTOS stack free (words): '+Object.entries(d.stack).map(e=>e[0]+' '+e[1]).join(', ')+'  |  heap free '+d.heap+' B';
 }
 async function go(p){try{show(await (await fetch(p)).json())}catch(e){$('conn').textContent='no response from Pico'}}
 go('/state');

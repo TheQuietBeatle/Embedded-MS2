@@ -9,6 +9,7 @@
 #include "event_groups.h"
 
 #include "pins.h"
+#include "hardware/watchdog.h"              // restarts the Pico if the game task ever freezes
 #include "leds.h"
 #include "gripper.h"                    // GRIPPER_OPEN_US / GRIPPER_CLOSE_US
 #include "actuators.h"                  // act_*() commands and broadcast events
@@ -132,6 +133,7 @@ static void handle(const game_ev_t *e) {
 
 // ---- Periodic tick ------------------------------------------------------------------------------
 static void tick(void) {
+    watchdog_update();                  // "still alive" - if this stops for 3 s the Pico restarts
     sensors_t s;
     sensors_get(&s);
     bool in_zone = s.fsr_units >= FSR_ZONE_LO && s.fsr_units <= FSR_ZONE_HI;
@@ -195,6 +197,7 @@ static void tick(void) {
 static void game_task(void *arg) {
     (void)arg;
     leds_init(PIN_LED_RED, PIN_LED_YELLOW, PIN_LED_GREEN);
+    watchdog_enable(3000, true);        // 3 s: fed every tick (50 ms); paused while a debugger halts the CPU
     act_home_all();                     // start pose one joint at a time, gripper open
     say("Solve the riddle: say the answer into the microphone.");
     enter(ST_LOCKED);

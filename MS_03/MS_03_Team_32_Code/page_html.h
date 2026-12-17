@@ -189,7 +189,7 @@ static const char PAGE[] =
 "// arm\n"
 "for(const s of d.servos){$('v_'+s.key).textContent=s.angle+(s.key==='gripper'?'':'\\u00b0');if(drag!==s.key)$('r_'+s.key).value=s.target}\n"
 "$('mot').textContent=d.motor;\n"
-"$('tasks').textContent='FreeRTOS stack free (words): '+Object.entries(d.stack).map(e=>e[0]+' '+e[1]).join(', ')+'  |  heap free '+d.heap+' B';\n"
+"$('tasks').textContent='uptime '+d.up+' s'+(d.wd?' (restarted by watchdog)':'')+'  |  FreeRTOS stack free (words): '+Object.entries(d.stack).map(e=>e[0]+' '+e[1]).join(', ')+'  |  heap free '+d.heap+' B';\n"
 "}\n"
 "async function go(p){try{show(await (await fetch(p)).json())}catch(e){$('conn').textContent='no response from Pico'}}\n"
 "go('/state');\n"

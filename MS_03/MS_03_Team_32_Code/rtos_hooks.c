@@ -6,13 +6,15 @@
 
 #include "pins.h"                       // LED pins
 #include "hardware/gpio.h"              // gpio_put
+#include "hardware/watchdog.h"          // watchdog_reboot
 
 static void fatal(void) {               // stop everything, red LED on
     taskDISABLE_INTERRUPTS();           // nothing else may run
     gpio_init(PIN_LED_RED);             // take the red LED as plain GPIO
     gpio_set_dir(PIN_LED_RED, GPIO_OUT);
-    gpio_put(PIN_LED_RED, 1);           // solid red = RTOS fault
-    for (;;) { __asm volatile ("wfi"); }    // sleep forever (no busy loop doing work)
+    gpio_put(PIN_LED_RED, 1);           // red = RTOS fault
+    watchdog_reboot(0, 0, 500);         // restart in 0.5 s instead of staying dead
+    for (;;) { __asm volatile ("wfi"); }    // sleep until the restart
 }
 
 // A task used more stack than it was given (configCHECK_FOR_STACK_OVERFLOW = 2).
