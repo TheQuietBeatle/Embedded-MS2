@@ -158,7 +158,7 @@ const SIM={state:'LOCKED',msg:'Solve the riddle: say the answer into the microph
   zoneSince:0,outSince:0,attempts:0,rewardDone:false,motor:0,motorUntil:0,run:null,
   grip:1900,gripTarget:1900,fsrManual:0,recId:0,rec:'idle',recUntil:0,
   joints:{waist:90,shoulder:155,elbow:125,wrist_pitch:90}};
-const ZLO=30,ZHI=120,SAFE=400,HOLD=5000,GRACE=1500,OPEN=1900,CLOSE=1400,TOUCH=1600,MOTOR_MS=500;
+const ZLO=30,ZHI=120,SAFE=400,HOLD=5000,GRACE=1500,OPEN=1900,CLOSE=1400,TOUCH=1800,MOTOR_MS=500;
 function say(m){SIM.msg=m}
 function enter(s){SIM.state=s;SIM.since=Date.now();
   if(s==='LOCKED')SIM.attempts=0;
@@ -170,7 +170,7 @@ function enter(s){SIM.state=s;SIM.since=Date.now();
 function motor(sp,kind){SIM.motor=sp;SIM.run=kind;SIM.motorUntil=Date.now()+MOTOR_MS}
 function simSlider(v){const e=document.getElementById('simfsr');if(e){e.value=v;document.getElementById('simfsrv').textContent=v}}
 function fsr(){ // pressure from the gripper squeezing (below TOUCH us) plus the manual slider
-  const squeeze=Math.max(0,TOUCH-SIM.grip)*0.6; const noise=(Math.random()-0.5)*4;
+  const squeeze=Math.max(0,TOUCH-SIM.grip)*0.4; const noise=(Math.random()-0.5)*4;
   const v=Math.round(Math.max(0,squeeze+SIM.fsrManual+noise)); return v<3?0:v}
 function simVoice(r){ // what /unlock?result=... does on the Pico
   SIM.rec='recording';SIM.recUntil=Date.now()+1200;
@@ -203,7 +203,7 @@ function stateJSON(){const u=fsr(),st=SIM.state,keys=[['waist','Waist'],['should
    up:Math.round(performance.now()/1000),wd:false,
    stack:{actuators:446,sensors:353,game:311,net:879},heap:40440}}
 function q(p,n){const m=new RegExp('[?&]'+n+'=([^&]*)').exec(p);return m?decodeURIComponent(m[1]):null}
-const manual=()=>['WELCOME','ADJUST','HOLD'].includes(SIM.state);
+const manual=()=>!['SUCCESS','FAIL'].includes(SIM.state);
 // Keyboard: H panel | 1 you "echo" | 2 friend "echo" | 3 wrong word | 4 silence
 //           Up/Down FSR +/-10 | 0 FSR to 0 | S Start | R Reset
 function simSetFsr(v){SIM.fsrManual=Math.max(0,Math.min(500,v));simSlider(SIM.fsrManual)}
@@ -224,8 +224,8 @@ window.fetch=async function(p){ // every button on the page goes here instead of
   if(p.startsWith('/start')&&SIM.state==='WELCOME')enter('ADJUST');
   else if(p.startsWith('/reset')){SIM.motor=0;SIM.gripTarget=OPEN;SIM.fsrManual=0;simSlider(0);enter('LOCKED');say('System reset. Solve the riddle to unlock.')}
   else if(p.startsWith('/step')&&manual()){const k=q(p,'servo'),d=+q(p,'delta');
-    if(k==='gripper')SIM.gripTarget=Math.max(CLOSE,Math.min(OPEN,SIM.gripTarget+d*3)); else SIM.joints[k]=Math.max(5,Math.min(175,SIM.joints[k]+d))}
-  else if(p.startsWith('/set')&&manual()){const k=q(p,'servo'),a=+q(p,'angle');if(k==='gripper')SIM.gripTarget=a;else SIM.joints[k]=a}
+    if(k==='gripper')SIM.gripTarget=Math.max(CLOSE,Math.min(OPEN,SIM.gripTarget+d*5)); else SIM.joints[k]=Math.max(5,Math.min(175,SIM.joints[k]+d))}
+  else if(p.startsWith('/set')&&manual()){const k=q(p,'servo'),a=+q(p,'angle');if(k==='gripper')SIM.gripTarget=Math.max(CLOSE,Math.min(OPEN,a));else SIM.joints[k]=a}
   else if(p.startsWith('/grip')&&manual())SIM.gripTarget=q(p,'do')==='open'?OPEN:CLOSE;
   else if(p.startsWith('/home')&&!['HOLD','SUCCESS','FAIL'].includes(SIM.state)){SIM.joints={waist:90,shoulder:155,elbow:125,wrist_pitch:90};SIM.gripTarget=OPEN}
   else if(p.startsWith('/motor')&&['LOCKED','WELCOME'].includes(SIM.state)){const d=+q(p,'dir');if(d)motor(d>0?100:-100,'test');else SIM.motor=0}
