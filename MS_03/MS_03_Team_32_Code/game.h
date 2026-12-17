@@ -2,7 +2,7 @@
 //
 //   LOCKED --voice CORRECT--> WELCOME --Start--> ADJUST --FSR in zone (55..120)--> HOLD
 //   HOLD --5 s in the zone--> SUCCESS (green, motor CW, reward)  --Play again--> LOCKED
-//   HOLD --FSR leaves zone--> FAIL (red/yellow flash, motor CCW 1 s, gripper opens,
+//   HOLD --FSR leaves zone--> FAIL (red/yellow flash, motor CCW 0.5 s, gripper opens,
 //                                   "TRY AGAIN") --cue finished--> LOCKED
 //   voice WRONG / UNCLEAR / NO_SPEECH / STRANGER (right word, not the owner's voice)
 //                                     -> stay LOCKED, message on the page

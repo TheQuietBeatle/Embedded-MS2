@@ -10,7 +10,7 @@
 //   o / c / r   gripper open / close / release (limp)
 //   1..4  pick a joint (waist, shoulder, elbow, wrist pitch)
 //   + / -  move the picked joint 10 deg
-//   s  reward SUCCESS (motor CW)        f  reward FAIL (motor CCW 1 s)
+//   s  reward SUCCESS (motor CW)        f  reward FAIL (motor CCW 0.5 s)
 //   d  full demo sequence               x  STOP everything
 //   p  print status and stack use
 //
@@ -90,7 +90,7 @@ static void sequence(void *arg) {
         act_reward_success();
         printf("[seq]   -> %s\n", act_wait_reward_done(pdMS_TO_TICKS(10000)) ? "done" : "timeout");
 
-        printf("[seq] reward FAIL (CCW 1 s)\n");
+        printf("[seq] reward FAIL (CCW 0.5 s)\n");
         act_reward_fail();
         printf("[seq]   -> %s\n", act_wait_reward_done(pdMS_TO_TICKS(10000)) ? "done" : "timeout");
 

@@ -119,7 +119,7 @@ static const char PAGE[] =
 "<div class=\"row\"><span class=\"lbl\">Reward motor</span><span class=\"sm\"><span id=\"mot\">0</span>%</span></div>\n"
 "<div class=\"btns\">\n"
 "<button onclick=\"go('/motor?dir=1')\">CW</button>\n"
-"<button onclick=\"go('/motor?dir=-1')\">CCW 1 s</button>\n"
+"<button onclick=\"go('/motor?dir=-1')\">CCW 0.5 s</button>\n"
 "<button class=\"warn\" onclick=\"go('/motor?dir=0')\">Stop</button>\n"
 "</div>\n"
 "</div>\n"

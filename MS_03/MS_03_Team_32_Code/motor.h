@@ -17,8 +17,8 @@
 
 // ---- Reward chute settings ----------------------------------------------------
 #define REWARD_SPEED        70      // percent, for both success and failure moves
-#define REWARD_RELEASE_MS   1000u   // CW run time to drop the reward (1 s)
-#define FAIL_CUE_MS         1000u   // CCW run time on failure (1 s; the brief says 5 s)
+#define REWARD_RELEASE_MS   500u    // CW run time to drop the reward (0.5 s)
+#define FAIL_CUE_MS         500u    // CCW run time on failure (0.5 s; the brief says 5 s)
 // +1 if motor_set(+speed) turns the chute CW on our build, -1 if it turns CCW.
 // Check once on the real chute and flip this instead of rewiring.
 #define MOTOR_CW_SIGN       1           // multiplies the reward speeds in motor.c
