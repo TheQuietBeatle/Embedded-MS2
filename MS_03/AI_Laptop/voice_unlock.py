@@ -195,8 +195,6 @@ def recognise(model, samples, answer, spk_model=None):  # answer = the word we h
     # especially with accents and a cheap mic.
     rec = KaldiRecognizer(model, SAMPLE_RATE, json.dumps([answer, "[unk]"]))  # only two possible outputs
     rec.SetWords(True)                  # also report a confidence per word
-    if spk_model is not None:           # also compute the speaker's voiceprint
-        rec.SetSpkModel(spk_model)
     # Feed the audio in 0.25 s chunks. Vosk splits it into utterances at pauses and
     # gives each one its own result (and voiceprint), so collect them all.
     data = samples.tobytes()
@@ -215,8 +213,18 @@ def recognise(model, samples, answer, spk_model=None):  # answer = the word we h
         for w in out.get("result", []): # every word it heard
             if w.get("word") == answer: # is it the answer?
                 best = max(best, float(w.get("conf", 0.0)))             # keep the highest confidence
-        if "spk" in out and out.get("spk_frames", 0) > spk_frames:     # keep the longest voiceprint
-            spk, spk_frames = out["spk"], out["spk_frames"]
+    # Voiceprint: Vosk gives none in grammar mode, so a second, free-speech recogniser
+    # listens to the same audio only to measure WHO is speaking (its words are ignored).
+    if spk_model is not None:
+        srec = KaldiRecognizer(model, SAMPLE_RATE, spk_model)
+        souts = []
+        for i in range(0, len(data), 8000):
+            if srec.AcceptWaveform(data[i:i + 8000]):
+                souts.append(json.loads(srec.Result()))
+        souts.append(json.loads(srec.FinalResult()))
+        for out in souts:
+            if "spk" in out and out.get("spk_frames", 0) > spk_frames:  # keep the longest voiceprint
+                spk, spk_frames = out["spk"], out["spk_frames"]
     recognise.spk_frames = spk_frames   # for the messages below
     xvec = spk if spk_frames >= MIN_SPK_FRAMES else None              # too little speech = no voiceprint
     return " ".join(texts), best, xvec  # text heard, confidence, voiceprint
