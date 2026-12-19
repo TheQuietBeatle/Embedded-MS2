@@ -1,4 +1,13 @@
-// game.c - MS3 game task: the Neural Calibrator state machine. See game.h.
+// game.c - MS3 game task: the Neural Calibrator state machine. See game.h for the diagram.
+//
+// How it is organised:
+//   enter(s)  - the ENTRY ACTIONS of each state (LEDs, message, motor / gripper commands).
+//               Every state change goes through here, so each state is set up in one place.
+//   handle(e) - EVENTS from the web task (voice result, buttons). Each one is checked
+//               against the current state, e.g. Start only works in WELCOME.
+//   tick()    - every 50 ms: checks the FSR snapshot and the timers (5 s hold, 1.5 s grace,
+//               end of the motor cue) and feeds the watchdog.
+// Only this task changes `state`; other tasks read the copy published at the end of tick().
 #include "game.h"
 
 #include <stdio.h>
@@ -56,7 +65,7 @@ static void enter(game_state_t s) {
         say("Close the gripper on the crystal until the meter is in the green zone.");
         break;
     case ST_HOLD:
-        leds_set(0, 255, 0);            // brief says blue; our build uses YELLOW for Hold
+        leds_set(0, 255, 0);            // yellow (leds_set order: red, yellow, green; brief says blue, our board has yellow)
         zone_since = xTaskGetTickCount();
         out_since = 0;
         say("In the zone - hold it for 5 seconds!");
@@ -70,7 +79,7 @@ static void enter(game_state_t s) {
         break;
     case ST_FAIL:
         xEventGroupClearBits(ev, ACT_EVT_REWARD_DONE | ACT_EVT_FAIL_DONE);
-        act_reward_fail();              // motor CCW for 5 s
+        act_reward_fail();              // motor CCW for FAIL_CUE_MS (0.5 s)
         act_gripper_open();             // brief: the gripper opens fully
         say("TRY AGAIN - the grip left the zone.");
         break;
@@ -155,6 +164,8 @@ static void tick(void) {
         }
         break;
     case ST_HOLD:
+        // Leaving the zone does not fail at once: the grip must stay out for OUT_OF_ZONE_MS
+        // in a row. out_since = 0 means "inside"; otherwise it is when we left.
         if (in_zone) {
             out_since = 0;
         } else if (out_since == 0) {
@@ -163,7 +174,7 @@ static void tick(void) {
             enter(ST_FAIL);
             break;
         }
-        if (ms_since(zone_since) >= HOLD_MS) enter(ST_SUCCESS);
+        if (ms_since(zone_since) >= HOLD_MS) enter(ST_SUCCESS);   // 5 s since the zone was first reached
         break;
     case ST_SUCCESS:
         if (!reward_done && (bits & ACT_EVT_REWARD_DONE)) {
@@ -203,6 +214,9 @@ static void game_task(void *arg) {
     say("Solve the riddle: say the answer into the microphone.");
     enter(ST_LOCKED);
 
+    // One loop does both jobs without busy-waiting: sleep on the queue with a timeout equal to
+    // the time left until the next tick. An event wakes the task at once; no event means the
+    // timeout expired, so it is time for tick().
     TickType_t next = xTaskGetTickCount() + pdMS_TO_TICKS(GAME_PERIOD_MS);
     for (;;) {
         TickType_t now = xTaskGetTickCount();
@@ -214,7 +228,7 @@ static void game_task(void *arg) {
         }
         tick();
         next += pdMS_TO_TICKS(GAME_PERIOD_MS);
-        if ((int32_t)(next - xTaskGetTickCount()) <= 0) next = xTaskGetTickCount() + pdMS_TO_TICKS(GAME_PERIOD_MS);
+        if ((int32_t)(next - xTaskGetTickCount()) <= 0) next = xTaskGetTickCount() + pdMS_TO_TICKS(GAME_PERIOD_MS);  // fell behind: don't catch up in a burst
     }
 }
 

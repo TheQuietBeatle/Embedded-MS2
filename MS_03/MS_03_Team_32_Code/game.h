@@ -26,15 +26,14 @@
 #define GAME_STACK_WORDS   512u
 #define GAME_QUEUE_LENGTH  16u
 
-// Brief: hold the FSR at 180 +- 5 for 5 s. Our FSR + gripper reads ~55 at a good grip,
-// so the zone starts there (the hold time is still 5 s).
+// Brief: hold the FSR at 180 +- 5 for 5 s. With our FSR pad, after the auto-zero, a good
+// grip on the crystal reads about 30-100, so the zone is set to that range (hold is still 5 s).
 #define FSR_ZONE_LO        30u          // the zone starts here (after auto-zero; brief: 175)
 #define FSR_ZONE_HI        120u         // wide on purpose: a normal grab stays inside (brief: 185)
 #define FSR_SAFETY         400u         // above this the gripper backs off by itself
 #define HOLD_MS            5000u        // 5 s hold timer
 #define OUT_OF_ZONE_MS     1500u        // must be out of the zone for 1.5 s in a row to fail:
                                         // short slips and noisy readings are forgiven
-                                        // one noisy reading must not end the game
 #define GRIP_STEP_US       10           // one Close/Open arrow press (small steps = fine control)
 
 typedef enum { ST_LOCKED, ST_WELCOME, ST_ADJUST, ST_HOLD, ST_SUCCESS, ST_FAIL } game_state_t;

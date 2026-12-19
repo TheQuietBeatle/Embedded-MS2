@@ -1,4 +1,9 @@
 // sensors.c - MS3 sensor task (FreeRTOS). See sensors.h.
+//
+// Each 50 ms period: one FSR reading (minus the tare offset), then 10 ms of mic audio
+// for the loudness meter, then publish everything in `snap`. When the web asks for a
+// recording, the task records 3 s by DMA into `wav`, which the laptop downloads.
+// The ADC is shared by the FSR and the mic; only this task uses it, so they never clash.
 #include "sensors.h"
 
 #include <string.h>                     // memcpy
@@ -24,6 +29,7 @@ static uint8_t      wav[WAV_HEADER_LEN + REC_SAMPLES * 2u] __attribute__((aligne
 static void put_le16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 static void put_le32(uint8_t *p, uint32_t v) { put_le16(p, (uint16_t)v); put_le16(p + 2, (uint16_t)(v >> 16)); }
 
+// put_le16/put_le32 write numbers low byte first, as the WAV format requires.
 static void wav_write_header(void) {    // standard 44-byte header, 16-bit mono PCM
     const uint32_t data_len = REC_SAMPLES * 2u;
     memcpy(wav, "RIFF", 4);  put_le32(wav + 4, 36u + data_len);

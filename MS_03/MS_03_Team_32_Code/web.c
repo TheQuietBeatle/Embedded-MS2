@@ -81,15 +81,24 @@ static int joint_by_key(const char *key) {
 }
 
 // ---- HTTP server (lwIP raw TCP API, runs in the lwIP thread) --------------------------------
+// One open browser/laptop connection. lwIP hands us the request in pieces and can only
+// take a limited amount of outgoing data at a time, so each connection remembers how far
+// it got: the HTTP header is sent first, then the body (the page, the WAV or the JSON).
+// Allocated from the FreeRTOS heap in on_accept(), freed when the connection closes.
 typedef struct {
-    struct tcp_pcb *pcb;
-    bool        responded;
-    char        head[192];
-    size_t      head_len, head_sent;
-    const char *body;
-    size_t      body_len, body_sent;
-    char        json[2048];
+    struct tcp_pcb *pcb;                // lwIP's handle for this TCP connection
+    bool        responded;              // request already answered (ignore any extra data)
+    char        head[192];              // HTTP status line + headers
+    size_t      head_len, head_sent;    // header length / bytes already handed to lwIP
+    const char *body;                   // what to send: PAGE, the WAV buffer or json[] below
+    size_t      body_len, body_sent;    // body length / bytes already handed to lwIP
+    char        json[2048];             // the state JSON is built here (one copy per connection)
 } http_conn_t;
+
+// Builds the JSON the page and the laptop read: game state, joints, FSR, mic, recording,
+// uptime, free stack per task and free heap. Every value comes from a snapshot copied
+// under a critical section (actuators_get_status, sensors_get, game_get), so this runs
+// safely in the lwIP thread without touching hardware or another task's variables.
 
 static size_t state_json(char *out, size_t cap) {
     act_status_t a;  actuators_get_status(&a);
@@ -135,6 +144,7 @@ static size_t state_json(char *out, size_t cap) {
     return n < cap ? n : cap - 1;
 }
 
+// Finds name=value in a query string like "servo=elbow&delta=5" and copies the value.
 static bool query_get(const char *query, const char *name, char *out, size_t cap) {
     size_t len = strlen(name);
     const char *p = query;
@@ -152,8 +162,11 @@ static bool query_get(const char *query, const char *name, char *out, size_t cap
     return false;
 }
 
+// Decides the answer to one request. req is the start of "GET /path?query HTTP/1.1".
+// Three kinds of answer: the page itself (/), the last recording (/audio.wav), or a
+// command followed by the current state as JSON (everything else).
 static void handle_request(http_conn_t *c, const char *req) {
-    char path[128] = "";
+    char path[128] = "";                // "/step?servo=elbow&delta=5" -> path "/step", query "servo=..." 
     const char *sp = strchr(req, ' ');
     if (sp) {
         size_t i = 0;
@@ -167,7 +180,7 @@ static void handle_request(http_conn_t *c, const char *req) {
     char key[16] = "", val[16] = "";
     int j = (query && query_get(query, "servo", key, sizeof key)) ? joint_by_key(key) : -1;
 
-    if (strcmp(path, "/audio.wav") == 0) {
+    if (strcmp(path, "/audio.wav") == 0) {      // the laptop AI downloads the 3 s recording
         const uint8_t *wav; size_t len;
         if (sensors_wav(&wav, &len)) {
             c->body = (const char *)wav;  c->body_len = len;
@@ -183,7 +196,7 @@ static void handle_request(http_conn_t *c, const char *req) {
         }
         return;
     }
-    if (strcmp(path, "/") == 0) {
+    if (strcmp(path, "/") == 0) {                // the dashboard page (page.html, built into the firmware)
         c->body = PAGE;  c->body_len = sizeof PAGE - 1;
         c->head_len = (size_t)snprintf(c->head, sizeof c->head,
             "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: %u\r\n"
@@ -225,7 +238,11 @@ static void handle_request(http_conn_t *c, const char *req) {
         (unsigned)c->body_len);
 }
 
-static void conn_free(http_conn_t *c) {
+// ---- Connection life cycle ------------------------------------------------------------------
+// on_accept -> on_recv (answer) -> send_more / on_sent (until everything is out) -> conn_close.
+// on_poll closes connections that stall, on_err frees one lwIP has already dropped.
+
+static void conn_free(http_conn_t *c) {   // unhook our callbacks, then free the memory
     if (c->pcb) {
         tcp_arg(c->pcb, NULL);  tcp_recv(c->pcb, NULL);  tcp_sent(c->pcb, NULL);
         tcp_err(c->pcb, NULL);  tcp_poll(c->pcb, NULL, 0);
@@ -233,7 +250,7 @@ static void conn_free(http_conn_t *c) {
     vPortFree(c);                       // FreeRTOS heap (thread-safe)
 }
 
-static err_t conn_close(http_conn_t *c) {
+static err_t conn_close(http_conn_t *c) {    // polite close; abort if lwIP can't close now
     struct tcp_pcb *pcb = c->pcb;
     err_t result = ERR_OK;
     conn_free(c);
@@ -245,6 +262,8 @@ static bool all_written(const http_conn_t *c) {
     return c->head_sent >= c->head_len && c->body_sent >= c->body_len;
 }
 
+// Hands lwIP as much of the answer as fits in its send buffer right now. The 96 KB WAV
+// does not fit at once: on_sent() calls this again each time the browser confirms data.
 static void send_more(http_conn_t *c) {
     while (!all_written(c)) {
         u16_t space = tcp_sndbuf(c->pcb);
@@ -259,7 +278,7 @@ static void send_more(http_conn_t *c) {
     tcp_output(c->pcb);
 }
 
-static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
+static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {   // the other side received data
     (void)len;
     http_conn_t *c = arg;
     if (!c) return ERR_OK;
@@ -268,7 +287,7 @@ static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
     return ERR_OK;
 }
 
-static err_t on_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) {
+static err_t on_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) {   // request arrived
     http_conn_t *c = arg;
     if (!c) { if (p) pbuf_free(p); return ERR_OK; }
     if (!p || err != ERR_OK) { if (p) pbuf_free(p); return conn_close(c); }
@@ -285,13 +304,13 @@ static err_t on_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) 
     return ERR_OK;
 }
 
-static void on_err(void *arg, err_t err) {
+static void on_err(void *arg, err_t err) {  // connection broken (lwIP already freed the pcb)
     (void)err;
     http_conn_t *c = arg;
     if (c) { c->pcb = NULL; vPortFree(c); }
 }
 
-static err_t on_poll(void *arg, struct tcp_pcb *pcb) {
+static err_t on_poll(void *arg, struct tcp_pcb *pcb) {   // every ~5 s: retry sending or give up
     (void)pcb;
     http_conn_t *c = arg;
     if (!c) return ERR_OK;
@@ -299,7 +318,7 @@ static err_t on_poll(void *arg, struct tcp_pcb *pcb) {
     return conn_close(c);
 }
 
-static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
+static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {   // new connection: give it a record
     (void)arg;
     if (err != ERR_OK || !pcb) return ERR_VAL;
     http_conn_t *c = pvPortMalloc(sizeof *c);
@@ -311,7 +330,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
     return ERR_OK;
 }
 
-static bool http_start(void) {
+static bool http_start(void) {          // listen on port 80
     cyw43_arch_lwip_begin();            // lock lwIP's core
     struct tcp_pcb *pcb = tcp_new_ip_type(IPADDR_TYPE_ANY);
     bool ok = pcb && tcp_bind(pcb, IP_ANY_TYPE, HTTP_PORT) == ERR_OK;
@@ -334,6 +353,7 @@ static const char *wifi_error_text(int err) {
     }
 }
 
+// Tries the network in wifi_config.h (first WPA2, then WPA2/WPA3). False = use our own network.
 static bool wifi_join(void) {
     static const uint32_t auth_modes[] = { CYW43_AUTH_WPA2_AES_PSK, CYW43_AUTH_WPA3_WPA2_AES_PSK };
     static const char *auth_names[]    = { "WPA2", "WPA2/WPA3" };
@@ -348,6 +368,8 @@ static bool wifi_join(void) {
     return false;
 }
 
+// Access-point mode: the Pico becomes the router (192.168.4.1) and hands out addresses
+// with the small DHCP server in dhcp_server.c.
 static struct netif *start_own_network(void) {
     cyw43_arch_disable_sta_mode();
     cyw43_arch_enable_ap_mode(AP_SSID, AP_PASSWORD, CYW43_AUTH_WPA2_AES_PSK);
