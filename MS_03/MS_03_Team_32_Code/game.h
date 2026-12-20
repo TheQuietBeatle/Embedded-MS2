@@ -38,7 +38,9 @@
 
 typedef enum { ST_LOCKED, ST_WELCOME, ST_ADJUST, ST_HOLD, ST_SUCCESS, ST_FAIL } game_state_t;
 
-typedef enum { VOICE_CORRECT, VOICE_WRONG, VOICE_UNCLEAR, VOICE_NO_SPEECH, VOICE_STRANGER } voice_result_t;
+typedef enum { VOICE_CORRECT, VOICE_WRONG, VOICE_UNCLEAR, VOICE_NO_SPEECH, VOICE_STRANGER,
+               VOICE_BYPASS     // B key on the page: unlock without the voice AI (testing)
+} voice_result_t;
 
 typedef enum {
     EV_VOICE,          // a = voice_result_t (from the laptop AI)

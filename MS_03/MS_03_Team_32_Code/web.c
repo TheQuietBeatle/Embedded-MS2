@@ -14,6 +14,7 @@
 // API (every call answers with the full state as JSON, except / and /audio.wav):
 //   /state                         current state
 //   /unlock?result=correct|wrong|unclear|no_speech|stranger   laptop voice AI result
+//   /unlock?result=bypass          B key on the page: unlock without the AI (testing)
 //   /record   /audio.wav           3 s recording for the laptop AI (and the test page)
 //   /start   /reset                game buttons
 //   /step?servo=K&delta=D  /set?servo=K&angle=N  /grip?do=open|close  /home   manual moves
@@ -208,6 +209,7 @@ static void handle_request(http_conn_t *c, const char *req) {
     if (strcmp(path, "/unlock") == 0 && query && query_get(query, "result", val, sizeof val)) {
         int r = strcmp(val, "correct") == 0 ? VOICE_CORRECT : strcmp(val, "wrong") == 0 ? VOICE_WRONG
               : strcmp(val, "unclear") == 0 ? VOICE_UNCLEAR : strcmp(val, "stranger") == 0 ? VOICE_STRANGER
+              : strcmp(val, "bypass") == 0 ? VOICE_BYPASS     // B key on the page
               : VOICE_NO_SPEECH;
         game_post(EV_VOICE, r, 0);
     } else if (strcmp(path, "/record") == 0) {

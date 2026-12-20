@@ -64,7 +64,7 @@ input[type=range]{width:100%;margin:0;accent-color:#4f9cff}
     <div class="screen hide" id="s_LOCKED">
       <div class="big">&#128274; Locked</div>
       <div class="riddle" id="riddle"></div>
-      <div class="meta">Say the answer into the arm's microphone. Only the registered voice can unlock.</div>
+      <div class="meta">Say the answer into the arm's microphone. Only the registered voice can unlock. <span class="sm">(Testing: press B to skip the voice check.)</span></div>
       <div class="row"><span class="lbl" id="lrec"></span><span class="meta" id="latt"></span></div>
     </div>
     <div class="screen hide" id="s_WELCOME">
@@ -194,6 +194,12 @@ function show(d){
 }
 async function go(p){try{show(await (await fetch(p)).json())}catch(e){$('conn').textContent='no response from Pico'}}
 go('/state');
+// Keyboard: B = bypass the voice AI and unlock (for testing without the laptop).
+// Only works while LOCKED; the game then says the AI check was skipped.
+document.addEventListener('keydown',e=>{
+  if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||/INPUT|TEXTAREA/.test(e.target.tagName))return;
+  if(e.key.toLowerCase()==='b'&&D.game&&D.game.state==='LOCKED')go('/unlock?result=bypass');
+});
 let busy=false;
 setInterval(async()=>{if(busy)return;busy=true;await go('/state');busy=false},250);
 </script>

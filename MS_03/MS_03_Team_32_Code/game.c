@@ -100,6 +100,8 @@ static void handle(const game_ev_t *e) {
         attempts++;
         switch ((voice_result_t)e->a) {
         case VOICE_CORRECT:   enter(ST_WELCOME); break;
+        case VOICE_BYPASS:    enter(ST_WELCOME);       // same unlock, but say so on the page
+                              say("Unlocked with the B key (voice AI skipped). Press Start."); break;
         case VOICE_WRONG:     say("Wrong answer. Try again."); break;
         case VOICE_UNCLEAR:   say("Didn't catch that clearly. Please say it again."); break;
         case VOICE_NO_SPEECH: say("No speech heard. Speak closer to the microphone."); break;
